@@ -35,12 +35,27 @@ class GuidedBotChecks(unittest.TestCase):
             self.assertNotIn('/new name',answer[1][0]['text'])
             self.assertEqual(len(self.rows),0)
 
-    def test_main_menu_has_exact_four_emoji_actions(self):
+    def test_dashboard_has_only_reseller_actions_and_scoped_credit(self):
         row,_ = self.configure()
         answer = self.manager.command(row,self.update('/start'))
         buttons = answer[1][0]['reply_markup']['inline_keyboard']
-        self.assertEqual([item['text'] for line in buttons for item in line],
-            ['➕ ساخت PEER','👥 ساخت نماینده','📦 ساخت انبوه','⚙️ تنظیمات'])
+        self.assertEqual([item['callback_data'] for line in buttons for item in line],
+            ['reseller:configs','reseller:children','reseller:peer','reseller:child',
+             'reseller:bulk','reseller:settings','reseller:back'])
+        self.assertIn('ظرفیت باقی‌مانده',answer[1][0]['text'])
+
+    def test_dashboard_peer_projection_exposes_only_owned_telemetry(self):
+        row,_=self.configure()
+        self.manager.command(row,self.update('/new telemetry | 30 | 10'))
+        self.rows[0].update(rx=3.5,tx=2,latest_handshake=1700000000,address='10.10.0.2/32')
+        self.rows.append({**self.rows[0],'id':99,'name':'foreign','public_key':'unowned-key'})
+        code,result,_=self.manager.dispatch(row,'GET','/reseller/api/peers')
+        self.assertEqual(code,200)
+        self.assertEqual([peer['id'] for peer in result['peers']],[1])
+        peer=result['peers'][0]
+        self.assertEqual((peer['rx'],peer['tx'],peer['latest_handshake'],peer['address']),
+                         (3.5,2,1700000000,'10.10.0.2/32'))
+        self.assertNotIn('public_key',peer)
 
     def test_peer_wizard_persian_digits_duplicate_final_and_no_media_receipt(self):
         row,_ = self.configure()
@@ -183,7 +198,9 @@ class GuidedBotChecks(unittest.TestCase):
         count=len(self.rows)
         self.assertEqual(self.manager.command(row,self.callback('peer:bundle:1',2002))[0],'delivery')
         self.assertEqual(self.manager.command(row,self.callback('peer:edit:1',2003))[0],'messages')
-        self.assertEqual(self.manager.command(row,self.callback('peers:menu',2004))[0],'messages')
+        overview=self.manager.command(row,self.callback('peers:menu',2004))
+        self.assertEqual(len(overview[1]),1)
+        self.assertEqual(overview[1][0]['reply_markup']['inline_keyboard'][0][0]['callback_data'],'peer:view:1')
         self.assertEqual(len(self.rows),count)
         self.assertIsNone(self.manager.command(row,self.callback('peer:bundle:1',2005,owner=12)))
         self.rows[0]['public_key']='replaced-key'

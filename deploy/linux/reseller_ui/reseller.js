@@ -263,6 +263,7 @@
     $("#paused-view").hidden = active || awaiting;
     $("#active-view").hidden = !active;
     if (!active) { stopBotStatus(); peerData = null; childrenData = null; botData = null; nativeCSRF = ""; $("#bot-token").value = ""; $("#peer-rows").replaceChildren(); $("#child-rows").replaceChildren(); $("#add-child").disabled = true; $("#child-password").value = ""; if ($("#child-dialog").open) $("#child-dialog").close(); if ($("#user-link-dialog").open) $("#user-link-dialog").close(); if ($("#peer-edit-dialog").open) $("#peer-edit-dialog").close(); closeQR(); }
+    renderDealerDashboard();
     renderSection();
   }
   function renderAdmin(data) {
@@ -455,8 +456,67 @@
       notice(deletionResult.warning ? text("دسترسی حساب بسته شد؛ پاک‌سازی اطلاعات بات نیازمند بررسی مدیر است. مشتری‌ها و زیرمجموعه‌ها حفظ شدند.", "Account access is closed; the owner must review bot credential cleanup. Customers and descendants were preserved.") : text("حذف ثبت شد.", "Deletion recorded."), deletionResult.warning ? "warning" : "success");
     }).finally(() => { if ($("#delete-confirm").dataset.uncertain) $("#delete-confirm").disabled = true; });
   });
+  function renderDealerDashboard() {
+    const peers = account?.active ? peerData?.peers : null;
+    const number = new Intl.NumberFormat(language === "fa" ? "fa-IR" : "en-GB", {maximumFractionDigits: 2});
+    const usage = bytes => bytes == null ? "—" : number.format(bytes / 1073741824) + " GiB";
+    const online = peer => peer.conn_status === "online";
+    const blocked = peer => (peer.panel_status || peer.status) === "blocked";
+    const measured = (peers || []).filter(peer => Number.isFinite(peer.used_bytes) && peer.used_bytes >= 0);
+    $("#dealer-peer-count").textContent = peers ? number.format(peers.length) : "—";
+    $("#dealer-online-count").textContent = peers ? number.format(peers.filter(peer => online(peer) && !blocked(peer)).length) : "—";
+    $("#dealer-blocked-count").textContent = peers ? number.format(peers.filter(blocked).length) : "—";
+    $("#dealer-peer-limit").textContent = account?.active && Number.isSafeInteger(account.max_peers) ? number.format(account.max_peers) : "—";
+    $("#dealer-transfer").textContent = usage(!measured.length && peers?.length !== 0 ? null : measured.reduce((sum, peer) => sum + peer.used_bytes, 0));
+    if (!account?.active) $("#dealer-bot-state").textContent = "—";
+
+    const traffic = $("#dealer-traffic-list");
+    traffic.replaceChildren();
+    measured.sort((a, b) => b.used_bytes - a.used_bytes);
+    for (const peer of measured.slice(0, 5)) {
+      const entry = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = peer.name || "—";
+      const amount = document.createElement("bdi");
+      amount.textContent = usage(peer.used_bytes);
+      const bar = document.createElement("progress");
+      bar.max = Math.max(1, measured[0].used_bytes);
+      bar.value = peer.used_bytes;
+      bar.setAttribute("aria-hidden", "true");
+      entry.append(name, amount, bar);
+      traffic.append(entry);
+    }
+    if (!measured.length) {
+      const entry = document.createElement("li");
+      entry.className = "muted";
+      entry.textContent = text("داده‌ای از مصرف در دسترس نیست.", "No usage data is available.");
+      traffic.append(entry);
+    }
+
+    const rows = $("#dealer-recent-rows");
+    rows.replaceChildren();
+    const recent = (peers || []).filter(peer => Number(peer.latest_handshake) > 0)
+      .sort((a, b) => Number(b.latest_handshake) - Number(a.latest_handshake)).slice(0, 8);
+    for (const peer of recent) {
+      const row = rows.insertRow();
+      const identity = cell(row, peer.name);
+      if (peer.address) {
+        const address = document.createElement("small");
+        address.dir = "ltr";
+        address.textContent = peer.address;
+        identity.append(address);
+      }
+      cell(row, peer.iface || peerData.assigned_interface?.name);
+      cell(row, usage(Number.isFinite(peer.used_bytes) ? peer.used_bytes : null));
+      const status = cell(row, blocked(peer) ? text("مسدود", "Blocked") : online(peer) ? text("آنلاین", "Online") : text("آفلاین", "Offline"));
+      status.classList.add(blocked(peer) ? "dealer-blocked" : online(peer) ? "dealer-online" : "muted");
+      cell(row, date(Number(peer.latest_handshake)));
+    }
+    if (!recent.length) empty(rows, text("هنوز اتصالی ثبت نشده است.", "No recent connections."), 5);
+  }
   function renderPeers(data) {
     peerData = data;
+    renderDealerDashboard();
     const rows = $("#peer-rows"); rows.replaceChildren();
     for (const [index, peer] of (data.peers || []).entries()) {
       const row = rows.insertRow(); cell(row, new Intl.NumberFormat(language === "fa" ? "fa-IR" : "en-GB").format(index + 1)); cell(row, peer.name);
@@ -626,6 +686,7 @@
       telegram_connection_failed:text("ارتباط سرور با تلگرام برقرار نیست؛ اتصال خودکار دوباره تلاش می‌کند.", "The server cannot reach Telegram; the runner will retry.")
     };
     $("#bot-status").textContent = bot.configured ? (bot.username ? "@" + String(bot.username) + " · " : "") + (states[bot.status] || (bot.enabled ? text("در حال راه‌اندازی", "Starting") : text("غیرفعال", "Disabled"))) : text("هنوز باتی متصل نشده است.", "No bot connected yet.");
+    $("#dealer-bot-state").textContent = bot.configured ? (states[bot.status] || states.starting) : text("متصل نیست", "Not connected");
     $("#bot-disable").hidden = !bot.configured;
     if (bot.owner_id && (updateOwner || !$("#bot-owner-id").value)) $("#bot-owner-id").value = String(bot.owner_id);
   }
@@ -667,7 +728,7 @@
       else { renderAccount(); renderAdminContext(result.admin_context); if(account) await loadNotices(); if (account?.active) await Promise.all([loadPeers(), loadChildren(), loadBot()]); }
     } catch (error) {
       if (ownerView) ownerVisibility(false);
-      else if (error.status === 401 || error.status === 403) { peerData = null; $("#peer-rows").replaceChildren(); $("#active-view").hidden = true; }
+      else if (error.status === 401 || error.status === 403) { peerData = null; renderDealerDashboard(); $("#peer-rows").replaceChildren(); $("#active-view").hidden = true; }
       notice(error.message, "error");
     } finally { $("#loading").hidden = true; }
   }
@@ -760,6 +821,7 @@
     action($("#reseller-refresh"), "#credit-result", loadCredit);
   });
   $("#credit-refresh").addEventListener("click", () => action($("#credit-refresh"), "#credit-result", loadCredit));
+  $("#dealer-overview-refresh").addEventListener("click", () => action($("#dealer-overview-refresh"), null, load));
   $("#credit-close").addEventListener("click", () => $("#credit-dialog").close());
   $("#credit-dialog").addEventListener("close", () => {creditRequest += 1; $("#reseller-refresh").focus();});
   $("#account-refresh").addEventListener("click", () => action($("#account-refresh"), "#credit-result", async () => {await load(); await loadCredit();}));

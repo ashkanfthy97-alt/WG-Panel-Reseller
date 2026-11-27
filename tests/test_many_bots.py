@@ -124,6 +124,36 @@ class ManyBotsChecks(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(transport.closed)
         self.assertFalse(runtime.tasks)
 
+    async def test_slow_callback_ack_does_not_delay_verified_menu_edit(self):
+        manager,transport=FakeManager(1),FakeTransport()
+        manager.store.data[1]['bot_id']=77
+        manager.callback_id=lambda row,update:'fixture-callback'
+        manager.command=lambda row,update:('messages',[{
+            'text':'next','reply_markup':{'inline_keyboard':[[{'text':'Back','callback_data':'reseller:back'}]]},
+        }])
+        input_update={'update_id':5,'callback_query':{'from':{'id':1001},'message':{
+            'from':{'id':77,'is_bot':True},'chat':{'id':1001,'type':'private'},'message_id':41,'text':'dashboard',
+        }}}
+        transport.updates['fake-token-1']=[[input_update]]
+        original=transport.call
+        held=asyncio.Event()
+        async def delayed_ack(token,method,payload=None,**kwargs):
+            if method=='answerCallbackQuery':
+                await held.wait()
+            return await original(token,method,payload,**kwargs)
+        transport.call=delayed_ack
+        runtime=AsyncBotRuntime(manager,transport)
+        try:
+            await runtime.reconcile_once()
+            await self.wait_until(lambda:any(method=='editMessageText' for _,method,_ in transport.requests))
+            self.assertFalse(held.is_set())
+            edit=next(payload for _,method,payload in transport.requests if method=='editMessageText')
+            self.assertEqual((edit['chat_id'],edit['message_id']),(1001,41))
+            self.assertFalse(any(method=='sendMessage' for _,method,_ in transport.requests))
+        finally:
+            held.set()
+            await runtime.close()
+
     async def test_rotation_waits_only_for_its_old_native_operation(self):
         manager, transport = FakeManager(3), FakeTransport()
         manager.block_account = 1

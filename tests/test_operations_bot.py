@@ -87,6 +87,8 @@ class DealerMenus(unittest.TestCase):
         self.manager.dispatch=self.dispatch
     def dispatch(self,row,method,path,**kw):
         self.calls.append((method,path,kw))
+        if path=='/reseller/api/credit':
+            return 200,{'credit':{'remaining_seconds':86400,'used_peers':12,'remaining_peers':8,'max_peers':20}},b''
         if path=='/reseller/api/peers':return 200,{'peers':[{'id':80+i,'name':'customer'+str(i)} for i in range(12)]},b''
         if path.endswith('/config'):return 200,None,b'[Interface]\nPrivateKey=fixture\n'
         if path.endswith('/qr'):return 200,None,b'\x89PNGfixture'
@@ -96,13 +98,14 @@ class DealerMenus(unittest.TestCase):
     def update(self,text='',*,owner=123,kind='private',uid=101,data=None):
         msg={'text':text,'from':{'id':owner},'chat':{'id':owner,'type':kind}}
         return {'update_id':uid,'message':msg} if data is None else {'update_id':uid,'callback_query':{'id':'q','from':{'id':owner},'message':msg,'data':data}}
-    def test_reply_menu_native_four_actions_and_old_inline_navigation(self):
+    def test_inline_dashboard_and_legacy_navigation(self):
         result=self.manager.command(self.row,self.update('/start'))
         markup=result[1][0]['reply_markup']
-        self.assertEqual([b['text'] for line in markup['keyboard'] for b in line],['➕ ساخت PEER','👥 ساخت نماینده','📦 ساخت انبوه','⚙️ تنظیمات'])
-        self.assertTrue(markup['resize_keyboard'])
+        self.assertEqual([b['callback_data'] for line in markup['inline_keyboard'] for b in line],
+                         ['reseller:configs','reseller:children','reseller:peer','reseller:child',
+                          'reseller:bulk','reseller:settings','reseller:back'])
         result=self.manager.command(self.row,self.update(data='reseller:settings',uid=102))
-        self.assertIn('کانفیگ',str(result[1][0]['reply_markup']))
+        self.assertIn('reseller:credit',str(result[1][0]['reply_markup']))
     def test_native_cards_keep_file_qr_caption_link_and_controls(self):
         kind,items=self.manager.command(self.row,self.update(data='peer:bundle:80'))
         self.assertEqual(kind,'delivery');self.assertEqual([i['method'] for i in items],['sendDocument','sendPhoto'])
@@ -110,8 +113,10 @@ class DealerMenus(unittest.TestCase):
         self.assertEqual([b['callback_data'] for line in items[1]['reply_markup']['inline_keyboard'] for b in line],['peer:bundle:80','peer:edit:80','peers:menu'])
     def test_numbering_across_pages_and_scope_gate(self):
         result=self.manager.command(self.row,self.update('/peers 1'))
-        self.assertEqual(result[1][0]['text'],'📋 تعداد مشتری‌ها: 12')
-        self.assertTrue(result[1][1]['text'].startswith('11. '));self.assertTrue(result[1][2]['text'].startswith('12. '))
+        self.assertEqual(len(result[1]),1)
+        rows=result[1][0]['reply_markup']['inline_keyboard']
+        self.assertTrue(rows[0][0]['text'].startswith('11. '))
+        self.assertTrue(rows[1][0]['text'].startswith('12. '))
         for msg in [self.update('/start',owner=9),self.update('/start',kind='group')]:
             self.assertIsNone(self.manager.command(self.row,msg))
     def test_child_wizard_keeps_password_private_and_replay_safe(self):

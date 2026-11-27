@@ -108,6 +108,27 @@ def telegram_payload(payload):
     return {key: json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value
             for key, value in (payload or {}).items()}
 
+def reseller_menu_target(row, update, items):
+    if not update or len(items)!=1 or 'inline_keyboard' not in items[0].get('reply_markup',{}):
+        return None
+    callback=update.get('callback_query') or {}
+    if not isinstance(callback,dict):
+        return None
+    message=callback.get('message') or {}
+    if not isinstance(message,dict):
+        return None
+    chat=message.get('chat') or {}
+    sender=callback.get('from') or {}
+    author=message.get('from') or {}
+    message_id=message.get('message_id')
+    if not all(isinstance(value,dict) for value in (chat,sender,author)):
+        return None
+    if (chat.get('type')=='private' and chat.get('id')==row['owner_id'] and sender.get('id')==row['owner_id']
+            and not sender.get('is_bot') and author.get('is_bot') is True and author.get('id')==row.get('bot_id')
+            and type(message_id) is int and message_id>0 and isinstance(message.get('text'),str)):
+        return message_id
+    return None
+
 
 class TelegramTransport:
     def call(self, token, method, payload=None, *, document=None, photo=None, timeout=None):
@@ -312,15 +333,17 @@ class BotManager:
             client = Client(self.app, Response, use_cookies=True)
             client.set_cookie(ResellerSessions.cookie_name, cookie,
                               domain=urlsplit(row['base_url']).hostname)
-            initial = client.get('/reseller/api/session', base_url=row['base_url'])
-            try:
-                state = initial.get_json(silent=True) or {}
-            finally:
-                initial.close()
-            if not state.get('csrf') or not state.get('native_csrf'):
-                return 503, {'error': 'csrf_unavailable'}, b''
-            headers = {'Origin': row['base_url'].rstrip('/'), 'X-Reseller-CSRF': state['csrf'],
-                       'X-CSRFToken': state['native_csrf']}
+            headers = {}
+            if method not in {'GET', 'HEAD'}:
+                initial = client.get('/reseller/api/session', base_url=row['base_url'])
+                try:
+                    state = initial.get_json(silent=True) or {}
+                finally:
+                    initial.close()
+                if not state.get('csrf') or not state.get('native_csrf'):
+                    return 503, {'error': 'csrf_unavailable'}, b''
+                headers.update({'Origin':row['base_url'].rstrip('/'), 'X-Reseller-CSRF':state['csrf'],
+                                'X-CSRFToken':state['native_csrf']})
             if operation:
                 headers['Idempotency-Key'] = operation
             response = client.open(path, method=method,
@@ -333,14 +356,22 @@ class BotManager:
     @staticmethod
     def private_message(row, update):
         callback = update.get('callback_query') or {}
+        if not isinstance(callback,dict):
+            return None
         message = callback.get('message') or update.get('message') or {}
+        if not isinstance(message,dict):
+            return None
         sender = callback.get('from') or message.get('from') or {}
         chat = message.get('chat') or {}
+        if not isinstance(sender,dict) or not isinstance(chat,dict):
+            return None
         return (message if chat.get('type') == 'private' and chat.get('id') == row['owner_id']
                 and sender.get('id') == row['owner_id'] and not sender.get('is_bot') else None)
 
     def callback_id(self, row, update):
         callback = update.get('callback_query') or {}
+        if not isinstance(callback,dict):
+            return None
         value = callback.get('id')
         # Acknowledge the Telegram spinner even for denied/unknown callbacks;
         # command() separately enforces private owner identity and account scope.
@@ -361,13 +392,30 @@ class BotManager:
 
     @staticmethod
     def menu(settings=False):
-        rows = ([[('💳 اعتبار / Credit', 'credit'), ('📋 کانفیگ‌ها / Configs', 'configs')],
-                 [('👥 زیرنماینده‌ها / Children', 'children'), ('📡 وضعیت / Status', 'status')],
-                 [('⬅️ بازگشت / Back', 'back')]] if settings else
-                [[('➕ ساخت PEER', 'peer'), ('👥 ساخت نماینده', 'child')],
-                 [('📦 ساخت انبوه', 'bulk'), ('⚙️ تنظیمات', 'settings')]])
-        return {'keyboard': [[{'text': text} for text, action in items] for items in rows],
-                'resize_keyboard': True, 'is_persistent': True}
+        rows = ([[('💳 اعتبار', 'credit'), ('📡 وضعیت بات', 'status')],[('⬅️ داشبورد', 'back')]] if settings else
+                [[('◇ مشتری‌ها و کانفیگ‌ها', 'configs'), ('👥 زیرنماینده‌ها', 'children')],
+                 [('➕ ساخت PEER', 'peer'), ('👥 ساخت نماینده', 'child')],
+                 [('📦 ساخت انبوه', 'bulk'), ('⚙️ تنظیمات', 'settings')],
+                 [('↻ تازه‌سازی', 'back')]])
+        return {'inline_keyboard': [[{'text':text,'callback_data':'reseller:'+action} for text,action in items]
+                                    for items in rows]}
+
+    def dashboard(self,row):
+        code,result,_=self.dispatch(row,'GET','/reseller/api/credit')
+        lines=['◇ داشبورد نماینده']
+        if code==200 and isinstance(result,dict):
+            credit=result.get('credit') or {}
+            hours=max(0,int(credit.get('remaining_seconds') or 0))//3600
+            lines.extend(['',f'💳 اعتبار: {hours//24} روز و {hours%24} ساعت',
+                          f'◇ Peer ثبت‌شده: {credit.get("used_peers",0)}',
+                          f'◇ ظرفیت باقی‌مانده: {credit.get("remaining_peers",0)} از {credit.get("max_peers",0)} Peer'])
+        return ('messages',[{'text':'\n'.join(lines),'reply_markup':self.menu()}])
+
+    @staticmethod
+    def screen(text, rows=()):
+        return ('messages',[{'text':text,'reply_markup':{'inline_keyboard':[
+            *rows,[{'text':'⬅️ داشبورد','callback_data':'reseller:back'}],
+        ]}}])
 
     def bundle(self, row, peer_id):
         """Read every artifact through ownership-checked native reseller routes."""
@@ -451,7 +499,8 @@ class BotManager:
                 'reseller:credit': '💳 اعتبار / Credit', 'reseller:configs': '📋 کانفیگ‌ها / Configs',
                 'reseller:children': '👥 زیرنماینده‌ها / Children', 'reseller:status': '📡 وضعیت / Status',
                 'reseller:back': '⬅️ بازگشت / Back', 'reseller:cancel': '❌ لغو / Cancel'}
-            text = navigation.get(update['callback_query'].get('data'))
+            callback_data=update['callback_query'].get('data')
+            text=navigation.get(callback_data) if isinstance(callback_data,str) else None
             if text is None:
                 self.clear_wizard(key)
                 return self._legacy_command(row, update)
@@ -463,7 +512,7 @@ class BotManager:
         if text in {'/cancel', '⬅️ بازگشت / Back', '❌ لغو / Cancel', '/start', '/help'}:
             self.clear_wizard(key)
             self.prompts.pop(key, None)
-            return ('messages', [{'text': 'گزینه را انتخاب کنید / Choose an option', 'reply_markup': self.menu()}])
+            return self.dashboard(row)
         if text == '⚙️ تنظیمات':
             self.clear_wizard(key)
             return ('messages', [{'text': 'تنظیمات / Settings', 'reply_markup': self.menu(True)}])
@@ -475,11 +524,11 @@ class BotManager:
         if text in {'👥 زیرنماینده‌ها / Children', '📡 وضعیت / Status'}:
             self.clear_wizard(key)
             if text.startswith('📡'):
-                return ('text', '✅ پنل و بات فعال هستند / Panel and bot are active')
+                return self.screen('✅ پنل و بات فعال هستند')
             code, result, _ = self.dispatch(row, 'GET', '/reseller/api/accounts')
             children = (result or {}).get('accounts', []) if code == 200 else []
-            return ('text', '\n'.join(str(child.get('username', ''))[:80] + ' · ' +
-                       str(child.get('status', ''))[:40] for child in children[:50]) or 'بدون زیرنماینده / No children')
+            return self.screen('\n'.join(str(child.get('username', ''))[:64] + ' · ' +
+                       str(child.get('status', ''))[:24] for child in children[:30]) or 'زیرنماینده‌ای ثبت نشده است.')
         starts = {'➕ ساخت PEER': ('peer', ['name', 'days', 'volume_gb']),
                   '👥 ساخت نماینده': ('child', ['username', 'password']),
                   '📦 ساخت انبوه': ('bulk', ['name_prefix', 'count', 'days', 'volume_gb'])}
@@ -571,10 +620,19 @@ class BotManager:
                 self.prompts.pop(prompt_key, None)
         if callback:
             value = callback.get('data') or ''
-            native_action = re.fullmatch(r'peer:(bundle|edit):([1-9][0-9]{0,12})', value)
+            if not isinstance(value,str):
+                return None
+            native_action = re.fullmatch(r'peer:(bundle|edit|view):([1-9][0-9]{0,12})', value)
             if native_action:
-                if native_action[1] == 'bundle':
-                    return self.bundle(row, int(native_action[2]))
+                peer_id=int(native_action[2])
+                if native_action[1]=='bundle':
+                    return self.bundle(row,peer_id)
+                if native_action[1]=='view':
+                    if not self.peer_exists(row,peer_id):
+                        return self.screen('این مشتری در دسترس نیست.')
+                    rows=self.peer_keyboard(peer_id)['inline_keyboard']
+                    rows.append([{'text':'⬅️ مشتری‌ها','callback_data':'peers:menu'}])
+                    return self.screen('◇ مشتری #'+str(peer_id),rows)
                 value = 'manage:' + native_action[2]
             if value == 'peers:menu':
                 text = '/peers'
@@ -587,7 +645,7 @@ class BotManager:
                 if not matched:
                     return ('text', '/help')
                 action, peer_id = matched[1], int(matched[2])
-                if not self.peer_exists(row, peer_id):
+                if action in {'manage','rename','renew'} and not self.peer_exists(row, peer_id):
                     return ('text', 'مشتری در دسترس نیست. / Peer unavailable.')
                 if action == 'manage':
                     return ('messages', [{'text': 'نام یا تمدید / Name or renewal', 'reply_markup': {
@@ -615,14 +673,13 @@ class BotManager:
         command = head.split('@', 1)[0].lower()
         operation = 'telegram-update-' + str(row['bot_id']) + '-' + str(update['update_id'])
         if command in {'/start', '/help'}:
-            return ('messages', [{'text': 'گزینه را انتخاب کنید / Choose an option',
-                                  'reply_markup': self.menu()}])
+            return self.dashboard(row)
         if command == '/credit':
             code, result, _ = self.dispatch(row, 'GET', '/reseller/api/credit')
             if code == 200 and isinstance(result, dict):
                 value = result.get('credit') or {}
                 seconds = int(value.get('remaining_seconds', 0))
-                return ('text', 'اعتبار: ' + str(seconds // 86400) + ' روز، ' + str(seconds % 86400 // 3600) +
+                return self.screen('اعتبار: ' + str(seconds // 86400) + ' روز، ' + str(seconds % 86400 // 3600) +
                         ' ساعت\nPeer باقی‌مانده: ' + str(value.get('remaining_peers', 0)) +
                         ' / ' + str(value.get('max_peers', 0)))
         elif command == '/new':
@@ -637,19 +694,23 @@ class BotManager:
             code, result, _ = self.dispatch(row, 'GET', '/reseller/api/peers')
             if code == 200 and isinstance(result, dict):
                 peers = result.get('peers', [])
-                page = int(argument) if re.fullmatch(r'[0-9]{1,6}', argument) else 0
+                page = min(int(argument),max(0,(len(peers)-1)//10)) if re.fullmatch(r'[0-9]{1,6}', argument) else 0
                 start = page * 10
-                messages = [{'text': '📋 تعداد مشتری‌ها: ' + str(len(peers))}]
-                messages += [{'text': str(index) + '. ' + str(peer.get('name', ''))[:256] + ' · شناسه: ' + str(peer['id']),
-                             'reply_markup': self.peer_keyboard(peer['id'])} for index, peer in enumerate(peers[start:start + 10], start + 1)]
-                if start + 10 < len(peers):
-                    messages.append({'text': 'صفحه بعد / Next page', 'reply_markup': {'inline_keyboard': [[
-                        {'text': 'بعدی / Next', 'callback_data': 'page:' + str(page + 1)}]]}})
-                if not peers:
-                    messages.append({'text': 'بدون مشتری / No peers'})
-                messages.append({'text': '← Back', 'reply_markup': {'inline_keyboard': [[
-                    {'text': '← Back', 'callback_data': 'reseller:back'}]]}})
-                return ('messages', messages)
+                rows=[[{'text':f'{index}. {str(peer.get("name") or "Peer")[:36]}',
+                        'callback_data':'peer:view:'+str(peer['id'])}]
+                      for index,peer in enumerate(peers[start:start+10],start+1)]
+                pages=[]
+                if page:
+                    pages.append({'text':'صفحهٔ قبل','callback_data':'page:'+str(page-1)})
+                if start+10<len(peers):
+                    pages.append({'text':'صفحهٔ بعد','callback_data':'page:'+str(page+1)})
+                if pages:
+                    rows.append(pages)
+                blocked=sum(peer.get('status')=='blocked' or peer.get('panel_status')=='blocked' for peer in peers)
+                online=sum(peer.get('conn_status')=='online' and peer.get('status')!='blocked'
+                           and peer.get('panel_status')!='blocked' for peer in peers)
+                return self.screen(f'◇ مشتری‌ها و کانفیگ‌ها · {len(peers)}\n'
+                                   f'آنلاین: {online} · آفلاین: {len(peers)-online-blocked} · مسدود: {blocked}',rows)
         elif command in {'/config', '/link', '/qr'} and re.fullmatch(r'[1-9][0-9]{0,12}', argument):
             path = '/reseller/api/peers/' + argument + {'/config': '/config', '/link': '/user-link', '/qr': '/qr'}[command]
             code, result, body = self.dispatch(row, 'GET', path)
@@ -683,7 +744,7 @@ class BotManager:
         return value if value in {'telegram_invalid_token', 'telegram_conflict', 'telegram_rate_limited',
                                  'telegram_connection_failed', 'telegram_unavailable'} else 'connection_error'
 
-    def send_answer(self, row, token, answer):
+    def send_answer(self, row, token, answer, update=None):
         kind, value = answer
         if kind == 'delivery':
             for item in value:
@@ -713,11 +774,22 @@ class BotManager:
                     raise
                 self.transport().call(token, 'sendDocument', {'chat_id': row['owner_id'], 'filename': 'wireguard-qr.png'}, document=value)
         else:
-            for item in value if kind == 'messages' else [{'text': value}]:
+            items=value if kind=='messages' else [{'text':value}]
+            message_id=reseller_menu_target(row,update,items)
+            for item in items:
                 if not self.current(row) or not self.account(row):
                     break
-                self.transport().call(token, 'sendMessage', {'chat_id': row['owner_id'],
-                    'disable_web_page_preview': 'true', **item})
+                data={'chat_id':row['owner_id'],'link_preview_options':{'is_disabled':True},**item}
+                if message_id is not None:
+                    try:
+                        self.transport().call(token,'editMessageText',{**data,'message_id':message_id})
+                        return
+                    except BotError as error:
+                        if error.code!='telegram_message_uneditable':
+                            raise
+                        if not self.current(row) or not self.account(row):
+                            return
+                self.transport().call(token,'sendMessage',data)
 
     def poll(self, row, stop):
         try:
@@ -749,7 +821,7 @@ class BotManager:
                     callback_id = self.callback_id(row, update)
                     if callback_id:
                         try:
-                            self.transport().call(token, 'answerCallbackQuery', {'callback_query_id': callback_id})
+                            self.transport().call(token,'answerCallbackQuery',{'callback_query_id':callback_id},timeout=(2,2))
                         except BotError:
                             pass  # An expired spinner must not replay paid operations.
                     answer = self.command(row, update)
@@ -758,7 +830,7 @@ class BotManager:
                     # cause the same paid operation to execute again on failure.
                     self.store.progress(row, offset=update['update_id'] + 1)
                     if answer and self.current(row) and self.account(row):
-                        self.send_answer(row, token, answer)
+                        self.send_answer(row,token,answer,update)
             except Exception as error:
                 self.store.progress(row, status=self.error_status(error))
                 stop.wait(max(10, getattr(error, 'retry_after', 0)))

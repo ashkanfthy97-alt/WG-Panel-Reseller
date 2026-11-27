@@ -10,7 +10,7 @@ import inspect
 import json
 
 from portal_reseller_bot import (BotError, TELEGRAM_METHODS, protect_transport_logs,
-                                 telegram_payload, telegram_result)
+                                 reseller_menu_target, telegram_payload, telegram_result)
 
 
 class AsyncTelegramTransport:
@@ -38,7 +38,7 @@ class AsyncTelegramTransport:
                     data.extend(chunk)
                     if len(data) > 4 * 1024 * 1024:
                         raise BotError('telegram_response_invalid')
-                return telegram_result(response.status_code, json.loads(data))
+                return telegram_result(response.status_code,json.loads(data),method)
         except BotError:
             raise
         except self.httpx.HTTPError:
@@ -68,13 +68,13 @@ class AsyncBotRuntime:
         return await asyncio.get_running_loop().run_in_executor(self.native_executor,
                                          partial(self.manager.command, row, update))
 
-    async def send_answer(self, row, token, answer):
+    async def send_answer(self, row, token, answer, update=None):
         kind, value = answer
         if not await self.blocking(self.manager.current, row) or not await self.blocking(self.manager.account, row):
             return
         if kind == 'delivery':
-            for item in value:
-                if not await self.blocking(self.manager.current, row) or not await self.blocking(self.manager.account, row):
+            for index,item in enumerate(value):
+                if index and (not await self.blocking(self.manager.current,row) or not await self.blocking(self.manager.account,row)):
                     return
                 payload = dict(item)
                 method = payload.pop('method')
@@ -98,11 +98,29 @@ class AsyncBotRuntime:
                 await self.transport.call(token, 'sendDocument',
                     {'chat_id': row['owner_id'], 'filename': 'wireguard-qr.png'}, document=value)
             return
-        for item in value if kind == 'messages' else [{'text': value}]:
-            if not await self.blocking(self.manager.current, row) or not await self.blocking(self.manager.account, row):
+        items=value if kind=='messages' else [{'text':value}]
+        message_id=reseller_menu_target(row,update,items)
+        for index,item in enumerate(items):
+            if index and (not await self.blocking(self.manager.current,row) or not await self.blocking(self.manager.account,row)):
                 return
-            await self.transport.call(token, 'sendMessage', {'chat_id': row['owner_id'],
-                                      'disable_web_page_preview': 'true', **item})
+            data={'chat_id':row['owner_id'],'link_preview_options':{'is_disabled':True},**item}
+            if message_id is not None:
+                try:
+                    await self.transport.call(token,'editMessageText',{**data,'message_id':message_id})
+                    return
+                except BotError as error:
+                    if error.code!='telegram_message_uneditable':
+                        raise
+                    if not await self.blocking(self.manager.current,row) or not await self.blocking(self.manager.account,row):
+                        return
+            await self.transport.call(token,'sendMessage',data)
+
+    async def acknowledge(self,token,callback_id):
+        try:
+            await asyncio.wait_for(self.transport.call(token,'answerCallbackQuery',
+                {'callback_query_id':callback_id}),timeout=2)
+        except (BotError,asyncio.TimeoutError):
+            pass
 
     async def poll(self, row):
         try:
@@ -111,6 +129,7 @@ class AsyncBotRuntime:
             await self.blocking(self.manager.store.progress, row, status='credential_error')
             return
         inflight = None
+        acknowledgement = None
         try:
             while True:
                 fresh = await self.blocking(self.manager.current, row)
@@ -134,10 +153,7 @@ class AsyncBotRuntime:
                             continue
                         callback_id = self.manager.callback_id(row, update)
                         if callback_id:
-                            try:
-                                await self.transport.call(token, 'answerCallbackQuery', {'callback_query_id': callback_id})
-                            except BotError:
-                                pass
+                            acknowledgement=asyncio.create_task(self.acknowledge(token,callback_id))
                         inflight = asyncio.create_task(self.native_command(row, update))
                         answer = await asyncio.shield(inflight)
                         inflight = None
@@ -145,8 +161,11 @@ class AsyncBotRuntime:
                         # protect an interrupted native operation from replay.
                         await self.blocking(self.manager.store.progress, row, offset=update['update_id'] + 1)
                         fresh['offset'] = update['update_id'] + 1
-                        if answer and await self.blocking(self.manager.current, row) and await self.blocking(self.manager.account, row):
-                            await self.send_answer(row, token, answer)
+                        if answer:
+                            await self.send_answer(row,token,answer,update)
+                        if acknowledgement is not None:
+                            await acknowledgement
+                            acknowledgement=None
                     # Telegram long polls usually wait; a fake/empty immediate
                     # reply must not create a busy loop in tests or on errors.
                     if not updates:
@@ -154,9 +173,16 @@ class AsyncBotRuntime:
                 except asyncio.CancelledError:
                     raise
                 except Exception as error:
+                    if acknowledgement is not None:
+                        acknowledgement.cancel()
+                        await asyncio.gather(acknowledgement,return_exceptions=True)
+                        acknowledgement=None
                     await self.blocking(self.manager.store.progress, row, status=self.manager.error_status(error))
                     await asyncio.sleep(max(3, getattr(error, 'retry_after', 0)))
         finally:
+            if acknowledgement is not None:
+                acknowledgement.cancel()
+                await asyncio.gather(acknowledgement,return_exceptions=True)
             # Do not start a replacement poller until the old native operation
             # has finished. Waiting here never stalls other bots' async tasks.
             if inflight is not None:

@@ -31,3 +31,26 @@
 .portal-reseller-workspace .announcement{border-inline-start:4px solid #59d1ed}
 .portal-reseller-workspace .admin-context{border-color:#e5b563;background:#24313a}
 .portal-reseller-workspace .reseller-notices{max-width:100%;margin-block:1rem}
+
+.dealer-metrics,.dealer-panels{display:grid;gap:16px;margin-block:16px}
+.dealer-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.dealer-panels{grid-template-columns:minmax(0,3fr) minmax(0,1fr)}
+.portal-reseller-workspace .dealer-metrics .card,.portal-reseller-workspace .dealer-panels .card{min-width:0;margin:0}
+.dealer-stat{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:center;gap:8px 12px}
+.dealer-stat i{display:grid;place-items:center;inline-size:38px;block-size:38px;border-radius:11px;background:#173d53;color:#70d8f0}
+.dealer-stat span{color:#a9c1d0}
+.dealer-stat strong{grid-column:2;font-size:clamp(20px,2vw,31px);line-height:1.25;overflow-wrap:anywhere}
+.dealer-traffic-list{padding:0;margin:12px 0 0;list-style:none}
+.dealer-traffic-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;margin-block:9px}
+.dealer-traffic-list li span,.dealer-operations dd{overflow-wrap:anywhere}
+.dealer-traffic-list progress{grid-column:1/-1;inline-size:100%;block-size:8px;accent-color:#61d1ed}
+.dealer-operations dl{margin-block:16px}
+.dealer-operations dl div{display:flex;justify-content:space-between;gap:12px;padding-block:8px;border-block-end:1px solid #264254}
+.dealer-operations dd{margin:0;text-align:end}
+.dealer-recent .table-scroll{max-width:100%}
+.dealer-recent td small{display:block;color:#a9c1d0;text-align:start}
+.dealer-online{color:#6de7bc}
+.dealer-blocked{color:#ffd186}
+@media(max-width:1200px){.dealer-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.dealer-panels{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:360px){.dealer-metrics{grid-template-columns:minmax(0,1fr)}}

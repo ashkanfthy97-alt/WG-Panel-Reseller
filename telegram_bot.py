@@ -22,7 +22,7 @@ from telegram.ext import (
     Application, CommandHandler, ContextTypes, CallbackQueryHandler,
     MessageHandler, filters
 )
-from telegram.error import BadRequest
+from telegram.error import BadRequest, TelegramError
 import telegram_admin as admin_azumi
 import html as py_html
 import qrcode
@@ -842,7 +842,7 @@ def admin_only(func):
             or ""
         )
 
-        ids = current_admin_ids()
+        ids = await asyncio.to_thread(current_admin_ids) if uid else set()
 
         if (
             not uid
@@ -918,7 +918,7 @@ async def cmd_reload_admins(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 @admin_only
 async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await send_text(update, render_home(update), kb=KB.home())
+    await send_text(update, await asyncio.to_thread(render_home,update), kb=KB.home())
 
 @admin_only
 async def cmd_updates(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -994,10 +994,10 @@ def _fmt_uptime_from_stats(st: dict) -> str:
         return f"{h}h {m}m"
     return f"{m}m"
 
-def render_home(update) -> str:
+def render_home(update, *, fresh=False) -> str:
     uid, uline = _who(update)
     try:
-        st = peer_stats() or {}
+        st = peer_stats(fresh=fresh) or {}
     except Exception:
         st = {}
 
@@ -1070,6 +1070,9 @@ async def edit_send(update: Update, text: str, kb=None):
     m = update.callback_query.message if update.callback_query else update.effective_message
     try:
         await m.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
+    except BadRequest as error:
+        if 'message is not modified' not in str(error).casefold():
+            await m.reply_text(text,parse_mode=ParseMode.HTML,reply_markup=kb)
     except Exception:
         await m.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
 
@@ -1432,9 +1435,22 @@ def peer_reset_timer(pid: int):
     return _json_txt(r)
 
 
-def peer_stats():
-    r = _get(f"{PANEL}/api/stats/mini", session="api")
-    return _json_txt(r) or {}
+_home_stats_lock=threading.Lock()
+_home_stats_snapshot={}
+_home_stats_deadline=0.0
+
+def peer_stats(*,fresh=False):
+    global _home_stats_snapshot,_home_stats_deadline
+    with _home_stats_lock:
+        if not fresh and time.monotonic()<_home_stats_deadline:
+            return _home_stats_snapshot
+        response=_get(f"{PANEL}/api/stats/mini",session="api",timeout=(1,2))
+        snapshot=_json_txt(response)
+        if isinstance(snapshot,dict):
+            _home_stats_snapshot=snapshot
+            _home_stats_deadline=time.monotonic()+5
+            return snapshot
+        return {}
 
 def peer_ifaces() -> List[Dict[str, Any]]:
     j = _get(f"{PANEL}/api/get-interfaces").json()
@@ -4389,7 +4405,7 @@ EDIT_FIELDS = [
 @admin_only
 async def start(update, context):
     context.user_data.pop("reseller_admin_flow", None)
-    await send_text(update, render_home(update), kb=KB.home())
+    await send_text(update, await asyncio.to_thread(render_home,update), kb=KB.home())
 
 async def _reseller_admin_send(update, message, keyboard):
     markup = InlineKeyboardMarkup([[InlineKeyboardButton(item['text'], callback_data=item['callback_data'])
@@ -4401,7 +4417,10 @@ async def _reseller_admin_send(update, message, keyboard):
 @admin_only
 async def on_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
-    await q.answer()
+    try:
+        await asyncio.wait_for(q.answer(),timeout=1)
+    except (asyncio.TimeoutError,TelegramError):
+        pass
     data = q.data
     if await reseller_admin_callback(update, context, data, _api_data, _reseller_admin_send):
         return
@@ -5306,8 +5325,9 @@ async def on_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     
     if data == "home:main" or data == "home:refresh":
-       await edit_send(update, render_home(update), KB.home())
-       return
+        text_out=await asyncio.to_thread(render_home,update,fresh=data=="home:refresh")
+        await edit_send(update,text_out,KB.home())
+        return
     
     
     if data == "home:admins":

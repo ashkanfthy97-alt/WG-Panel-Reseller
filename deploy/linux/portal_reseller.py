@@ -771,7 +771,8 @@ def reseller_blueprint(panel_url, database, api_key, *, core=None,
     @require_reseller
     def peers():
         iface = assigned_interface(g.reseller)
-        fields = {'id','name','iface','status','panel_status','conn_status','used_bytes','data_limit','limit_unit','ttl_seconds'}
+        fields = {'id','name','iface','status','panel_status','conn_status','used_bytes','data_limit',
+                  'limit_unit','ttl_seconds','latest_handshake','rx','tx','address'}
         return jsonify(peers=[{k: v for k, v in p.items() if k in fields} for p in owned_peers(g.reseller)],
                        assigned_interface={'id': iface['id'], 'name': iface['name']})
 

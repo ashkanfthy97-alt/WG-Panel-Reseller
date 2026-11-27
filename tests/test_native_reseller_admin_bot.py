@@ -1,11 +1,69 @@
 """Native administrator-bot reseller navigation with simulated Telegram/API only."""
 import ast
+import asyncio
 from pathlib import Path
+import threading
 import unittest
 from types import SimpleNamespace
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from portal_native_reseller_admin_bot import handle_callback, handle_text, STATE
+
+
+class AdminLatencyChecks(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def native_functions(*names, **bindings):
+        path=Path(__file__).resolve().parents[1]/'telegram_bot.py'
+        tree=ast.parse(path.read_text(encoding='utf-8'))
+        selected=[]
+        for node in tree.body:
+            if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)) and node.name in names:
+                node.decorator_list=[]
+                selected.append(node)
+        module=ast.Module(body=selected,type_ignores=[])
+        exec(compile(module,str(path),'exec'),bindings)
+        return bindings
+
+    def test_dashboard_reuses_short_stats_snapshot_and_explicit_refresh_refetches(self):
+        calls=[]
+        def get(url,**kwargs):
+            calls.append((url,kwargs))
+            return {'counts':{'total':len(calls)}}
+        functions=self.native_functions('peer_stats',PANEL='https://fixture.invalid',
+            _get=get,_json_txt=lambda result:result,time=SimpleNamespace(monotonic=lambda:100),
+            _home_stats_lock=threading.Lock(),_home_stats_snapshot={},_home_stats_deadline=0)
+        stats=functions['peer_stats']
+        self.assertEqual(stats(),stats())
+        self.assertEqual(len(calls),1)
+        self.assertEqual(stats(fresh=True)['counts']['total'],2)
+        self.assertEqual(calls[0][1]['timeout'],(1,2))
+
+    async def test_unchanged_menu_edit_does_not_generate_new_message(self):
+        class BadRequest(Exception):
+            pass
+        async def edit(*args,**kwargs):
+            raise BadRequest('Message is not modified')
+        async def reply(*args,**kwargs):
+            self.fail('An unchanged edit should not send a duplicate')
+        functions=self.native_functions('edit_send',Update=object,ParseMode=SimpleNamespace(HTML='HTML'),
+            BadRequest=BadRequest)
+        await functions['edit_send'](SimpleNamespace(callback_query=None,
+            effective_message=SimpleNamespace(edit_text=edit,reply_text=reply)),'same')
+
+    async def test_unavailable_acknowledgement_does_not_discard_admin_navigation(self):
+        class TelegramError(Exception):
+            pass
+        async def acknowledge():
+            raise TelegramError()
+        observed=[]
+        async def callback(*args):
+            observed.append(args[2])
+            return True
+        bindings=self.native_functions('on_cb',Update=object,ContextTypes=SimpleNamespace(DEFAULT_TYPE=object),
+            asyncio=asyncio,TelegramError=TelegramError,reseller_admin_callback=callback,_api_data=None,
+            _reseller_admin_send=None)
+        await bindings['on_cb'](SimpleNamespace(callback_query=SimpleNamespace(answer=acknowledge,data='resellers:menu')),None)
+        self.assertEqual(observed,['resellers:menu'])
 
 
 class NativeAdminBotChecks(unittest.IsolatedAsyncioTestCase):
