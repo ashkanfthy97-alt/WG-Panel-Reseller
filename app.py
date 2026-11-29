@@ -463,7 +463,11 @@ app.config.update(
 @app.context_processor
 def inject_nav_flags():
     v = set(current_app.view_functions.keys())
-    return {'HAS_NODES': 'nodes' in v, 'HAS_SETTINGS': 'settings_page' in v}
+    return {
+        'HAS_NODES': 'nodes' in v,
+        'HAS_SETTINGS': 'settings_page' in v,
+        'PANEL_ASSET_REVISION': PANEL_VERSION,
+    }
 
 @app.context_processor
 def inject_panel_timezone():
@@ -494,6 +498,13 @@ def _log_request(resp):
     return resp
 
 
+def _versioned_panel_asset(response):
+    return (request.endpoint == 'static'
+            and request.path.endswith(('.css', '.js'))
+            and request.args.get('rev') == PANEL_VERSION
+            and response.status_code in (200, 206, 304))
+
+
 @app.after_request
 def cache_headers(resp):
     if request.path == '/api/timezone':
@@ -506,8 +517,11 @@ def cache_headers(resp):
         resp.headers['Pragma'] = 'no-cache'
         resp.headers['Expires'] = '0'
         resp.headers['Vary'] = 'Cookie'
-    elif request.path.startswith('/static/') and (request.path.endswith('.css') or request.path.endswith('.js')):
-        resp.headers['Cache-Control'] = 'no-cache, must-revalidate'
+    elif request.endpoint == 'static' and request.path.endswith(('.css', '.js')):
+        if _versioned_panel_asset(resp):
+            resp.headers['Cache-Control'] = 'private, max-age=86400'
+        else:
+            resp.headers['Cache-Control'] = 'no-cache, must-revalidate'
     return resp
 
 #------------------
@@ -520,7 +534,7 @@ def inject_sec_headers(resp):
     try:
         secure_flag = bool(secure_now)
 
-        if request.blueprint not in {"reseller", "reseller_bot"}:
+        if request.blueprint not in {"reseller", "reseller_bot"} and not _versioned_panel_asset(resp):
             # The native UI reads this cookie. A reseller visit must not replace
             # it with a token signed against the independent reseller session.
             resp.set_cookie(

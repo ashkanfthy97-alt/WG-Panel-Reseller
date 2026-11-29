@@ -725,7 +725,12 @@
     try {
       const result = await api("/reseller/api/session"); account = result.account || null; activationData = result.activation || null;
       if (ownerView) await loadAdmin();
-      else { renderAccount(); renderAdminContext(result.admin_context); if(account) await loadNotices(); if (account?.active) await Promise.all([loadPeers(), loadChildren(), loadBot()]); }
+      else {
+        renderAccount();
+        renderAdminContext(result.admin_context);
+        if (account?.active) await Promise.all([loadNotices(), loadPeers(), loadChildren(), loadBot()]);
+        else if (account) await loadNotices();
+      }
     } catch (error) {
       if (ownerView) ownerVisibility(false);
       else if (error.status === 401 || error.status === 403) { peerData = null; renderDealerDashboard(); $("#peer-rows").replaceChildren(); $("#active-view").hidden = true; }

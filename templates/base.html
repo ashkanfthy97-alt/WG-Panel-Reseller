@@ -1,10 +1,11 @@
 <!doctype html>
+{% macro shell_asset(filename) -%}{{ url_for('static', filename=filename, rev=PANEL_ASSET_REVISION|default(none)) }}{%- endmacro %}
 <html
   lang="{{ 'en' if request.cookies.get('wgportal-language') == 'en' else 'fa' }}"
   dir="{{ 'ltr' if request.cookies.get('wgportal-language') == 'en' else 'rtl' }}"
   data-render-design="{{ 'legacy' if request.args.get('design', request.cookies.get('wg-design')) == 'legacy' else 'modern' }}"
 >
-  <head><script src="/static/js/portal-translations-fa.js?v=20261029"></script><script src="/static/js/portal-locale.js?v=20261118"></script>
+  <head><script src="{{ shell_asset('js/portal-translations-fa.js') }}"></script><script src="{{ shell_asset('js/portal-locale.js') }}"></script>
     <meta charset="utf-8" />
     
     <title>{% block title %}WG Portal{% endblock %}</title>
@@ -122,130 +123,113 @@
 
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='vendor/fa/css/all.min.css') }}"
+      href="{{ shell_asset('vendor/fa/css/all.min.css') }}"
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css') }}"
+      href="{{ shell_asset('css/style.css') }}"
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/panel-version.css') }}"
+      href="{{ shell_asset('css/panel-version.css') }}"
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/base.css') }}"
+      href="{{ shell_asset('css/base.css') }}"
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/sidebar-compact.css') }}"
+      href="{{ shell_asset('css/sidebar-compact.css') }}"
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/panel-update.css') }}"
+      href="{{ shell_asset('css/panel-update.css') }}"
     />
 
     {% block head_extras %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/dark-dashboard-peers.css') }}"
+      href="{{ shell_asset('css/dark-dashboard-peers.css') }}"
     />
     {% block responsive_extras %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/base-responsive.css') }}"
+      href="{{ shell_asset('css/base-responsive.css') }}"
     />
     {% block final_styles %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/modern.css') }}"
+      href="{{ shell_asset('css/modern.css') }}"
     />
     <script
       defer
-      src="{{ url_for('static', filename='js/modern.js') }}"
+      src="{{ shell_asset('js/modern.js') }}"
     ></script>
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/workspace.css') }}"
+      href="{{ shell_asset('css/workspace.css') }}"
     />
     <script
       defer
-      src="{{ url_for('static', filename='js/workspace.js') }}"
+      src="{{ shell_asset('js/workspace.js') }}"
     ></script>
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/design-system.css') }}"
+      href="{{ shell_asset('css/design-system.css') }}"
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/design-modes.css') }}"
+      href="{{ shell_asset('css/design-modes.css') }}"
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/refinements.css') }}"
+      href="{{ shell_asset('css/refinements.css') }}"
     />
 
     {% if request.endpoint == 'index' %}
     <script
       defer
-      src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"
+      src="{{ shell_asset('vendor/chartjs/chart.umd.min.js') }}"
     ></script>
     {% endif %}
     <script
       defer
-      src="{{ url_for('static', filename='js/toast.js') }}"
+      src="{{ shell_asset('js/toast.js') }}"
     ></script>
-    <script defer src="{{ url_for('static', filename='js/csrf.js') }}?v=20261118"></script>
+    <script defer src="{{ shell_asset('js/csrf.js') }}"></script>
     <script{% if portal_shell_nonce|default('') %} nonce="{{ portal_shell_nonce }}"{% endif %}>
       window.WG_PANEL_TIMEZONE = {{ PANEL_TIMEZONE|default('UTC', true)|tojson }};
-      {% if portal_shell_role|default('') == 'reseller' %}
       window.WG_PANEL_TIMEZONE_READY = Promise.resolve(window.WG_PANEL_TIMEZONE);
-      {% else %}
-      window.WG_PANEL_TIMEZONE_READY = fetch(
-        {{ url_for('api_timezone')|tojson }} + '?_=' + Date.now(),
-        { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }
-      ).then(function (response) {
-        if (!response.ok) throw new Error('timezone endpoint returned ' + response.status);
-        return response.json();
-      }).then(function (payload) {
-        var timezone = String((payload && payload.timezone) || '').trim();
-        if (!timezone) throw new Error('timezone endpoint returned an empty timezone');
-        new Intl.DateTimeFormat('en', { timeZone: timezone }).format(new Date());
-        window.WG_PANEL_TIMEZONE = timezone;
-        return timezone;
-      }).catch(function () {
-        return window.WG_PANEL_TIMEZONE || 'UTC';
-      });
-      {% endif %}
     </script>
-    <script defer src="{{ url_for('static', filename='js/base.js') }}"></script>
+    <script defer src="{{ shell_asset('js/base.js') }}"></script>
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/editor-modern.css') }}"
+      href="{{ shell_asset('css/editor-modern.css') }}"
     />
     <script
       defer
-      src="{{ url_for('static', filename='js/panel-dialog.js') }}"
+      src="{{ shell_asset('js/panel-dialog.js') }}"
     ></script>
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/workspace-refinements.css') }}"
+      href="{{ shell_asset('css/workspace-refinements.css') }}"
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/control-polish.css') }}"
+      href="{{ shell_asset('css/control-polish.css') }}"
     />
     <script
       defer
-      src="{{ url_for('static', filename='js/switch-polish.js') }}"
+      src="{{ shell_asset('js/switch-polish.js') }}"
     ></script>
-  <link rel="stylesheet" href="/static/css/portal-theme.css"></head>
+  <link rel="stylesheet" href="{{ shell_asset('css/portal-theme.css') }}"></head>
 
   <body
     data-page="{{ request.endpoint }}"
     data-preview="{{ '1' if preview|default(false) else '0' }}"
     data-portal-shell-role="{{ portal_shell_role|default('') }}"
   >
+    <a class="portal-skip-link" href="#main-content" data-portal-ui>Skip to content</a>
     <header
       class="wg-mobile-topbar"
       id="wg-mobile-topbar"
@@ -639,7 +623,7 @@
     </aside>
     {% endblock %}
 
-    <main class="main" id="main-content">
+    <main class="main" id="main-content" tabindex="-1">
       {% block shell_topbar %}
       <header class="nx-topbar modern-only">
         <div class="nx-breadcrumb">
@@ -695,16 +679,16 @@
     {% if portal_shell_role|default('') != 'reseller' %}
     <script
       defer
-      src="{{ url_for('static', filename='js/panel-version.js') }}"
+      src="{{ shell_asset('js/panel-version.js') }}"
     ></script>
     <script
       defer
-      src="{{ url_for('static', filename='js/panel-update.js') }}"
+      src="{{ shell_asset('js/panel-update.js') }}"
     ></script>
     {% endif %}
     <script
       defer
-      src="{{ url_for('static', filename='js/theme.js') }}"
+      src="{{ shell_asset('js/theme.js') }}"
     ></script>
 
     {% if portal_shell_role|default('') != 'reseller' %}
@@ -850,21 +834,25 @@
       <a
         href="{{ url_for('index') }}"
         class="{{ 'active' if request.endpoint == 'index' else '' }}"
+        {% if request.endpoint == 'index' %}aria-current="page"{% endif %}
          data-portal-ui><i class="fas fa-house"></i><span data-portal-ui>Overview</span></a
       >
       <a
         href="{{ url_for('users') }}"
         class="{{ 'active' if request.endpoint == 'users' else '' }}"
+        {% if request.endpoint == 'users' %}aria-current="page"{% endif %}
          data-portal-ui><i class="fas fa-users"></i><span data-portal-ui>Peers</span></a
       >
       <a
         href="{{ url_for('logs_page') }}"
         class="{{ 'active' if request.endpoint == 'logs_page' else '' }}"
+        {% if request.endpoint == 'logs_page' %}aria-current="page"{% endif %}
          data-portal-ui><i class="far fa-file-lines"></i><span data-portal-ui>Activity</span></a
       >
       <a
         href="{{ url_for('settings_page') }}?tab=panel"
         class="{{ 'active' if request.endpoint == 'settings_page' else '' }}"
+        {% if request.endpoint == 'settings_page' %}aria-current="page"{% endif %}
          data-portal-ui><i class="fas fa-gear"></i><span data-portal-ui>Settings</span></a
       >
     </nav>
@@ -993,11 +981,11 @@
     </dialog>
     <script
       defer
-      src="{{ url_for('static', filename='js/account-profile.js') }}"
+      src="{{ shell_asset('js/account-profile.js') }}"
     ></script>
     {% endif %}
     {% block body_extras %}{% endblock %}
 
-    <script defer src="{{ url_for('static', filename='js/visual-preferences.js') }}?v=8"></script>
+    <script defer src="{{ shell_asset('js/visual-preferences.js') }}"></script>
   </body>
 </html>

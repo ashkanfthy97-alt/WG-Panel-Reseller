@@ -25,6 +25,28 @@ try{for(const language of ['fa','en'])for(const width of [320,390,1440]){
  if(u.pathname.endsWith('/api_timezone'))value.timezone='UTC';return route.fulfill({status:method==='POST'&&u.pathname==='/reseller/api/peers'?201:200,json:value});});
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(6000);
  await page.goto('https://fixture/native');await page.waitForFunction(()=>window.WGPortalLocaleReady);const baseline=await page.locator('#panel-sidebar').boundingBox();const header=await page.locator('.nx-topbar').boundingBox();
+ const skip = page.locator('.portal-skip-link');
+ await skip.focus();await page.keyboard.press('Enter');
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'main-content');
+ const translated = await page.evaluate(async()=>{
+   const query = document.querySelectorAll;
+   let scans = 0;
+   document.querySelectorAll = function(selector) {
+     if (selector.includes('[data-portal-fa][data-portal-en]')) scans++;
+     return query.call(this,selector);
+   };
+   const button = document.createElement('button');
+   button.textContent = 'Refresh';
+   try {
+     document.getElementById('main-content').append(button);
+     await new Promise(requestAnimationFrame);
+     return {label:button.textContent,scans};
+   } finally {
+     document.querySelectorAll = query;
+     button.remove();
+   }
+ });
+ assert.deepEqual(translated,{label:language==='fa'?'تازه‌سازی':'Refresh',scans:0});
  if(width>760){await page.locator('#sb2-pin').click();await page.waitForFunction(()=>document.querySelector('#panel-sidebar').classList.contains('is-collapsed'));}
  await page.goto('https://fixture/resellers');await page.waitForFunction(()=>document.querySelector('#loading').hidden);assert.equal(await page.locator('#main-content').count(),1);assert.equal(await page.locator('#account-dialog').count(),1,'No account-dialog collision');
  if(width>760){assert(await page.locator('#panel-sidebar').evaluate(el=>el.classList.contains('is-collapsed')),'Collapse persists across owner route');await page.locator('#sb2-pin').click();await page.waitForFunction(()=>!document.querySelector('#panel-sidebar').classList.contains('is-collapsed'));const next=await page.locator('#panel-sidebar').boundingBox();assert(Math.abs(next.width-baseline.width)<2,'Owner sidebar shares native width');const h=await page.locator('.nx-topbar').boundingBox();assert(Math.abs(h.height-header.height)<2,'Owner shares native header height');}

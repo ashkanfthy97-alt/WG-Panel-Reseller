@@ -1,6 +1,13 @@
 (function () {
   "use strict";
 
+  document.querySelector(".portal-skip-link")?.addEventListener("click", (event) => {
+    const content = document.getElementById("main-content");
+    if (!content || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    content.focus();
+  });
+
   function wgPanelTimezone() {
     const value = String(window.WG_PANEL_TIMEZONE || "UTC").trim();
     return value || "UTC";
@@ -26,16 +33,21 @@
     return timezone;
   }
 
-  async function wgPanelRefreshTimezone() {
-    const response = await fetch("/api/timezone?_=" + Date.now(), {
+  let panelTimezoneRequest;
+  function wgPanelRefreshTimezone() {
+    if (document.body?.dataset.portalShellRole === "reseller") return Promise.resolve(wgPanelTimezone());
+    if (panelTimezoneRequest) return panelTimezoneRequest;
+    panelTimezoneRequest = fetch("/api/timezone?_=" + Date.now(), {
       credentials: "same-origin",
       cache: "no-store",
       headers: { Accept: "application/json" },
-    });
-    if (!response.ok)
-      throw new Error("timezone endpoint returned " + response.status);
-    const payload = await response.json();
-    return wgPanelApplyTimezone(payload && payload.timezone);
+    }).then((response) => {
+      if (!response.ok)
+        throw new Error("timezone endpoint returned " + response.status);
+      return response.json();
+    }).then((payload) => wgPanelApplyTimezone(payload && payload.timezone))
+      .finally(() => { panelTimezoneRequest = null; });
+    return panelTimezoneRequest;
   }
 
   function wgPanelDate(value) {
@@ -158,7 +170,7 @@
     if (!document.hidden) wgPanelRefreshTimezone().catch(() => {});
   });
   window.setInterval(() => {
-    wgPanelRefreshTimezone().catch(() => {});
+    if (!document.hidden) wgPanelRefreshTimezone().catch(() => {});
   }, 30000);
 
   window.toastSafe =

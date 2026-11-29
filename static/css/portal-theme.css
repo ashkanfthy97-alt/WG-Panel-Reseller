@@ -111,3 +111,10 @@ html[dir=rtl] :is(.table-wrap,.table-scroll,.table-responsive){max-width:100%;ov
 html[dir=rtl] :is(p,label,legend,.hint,.help-text,.modal-title){overflow-wrap:anywhere;line-height:1.8}
 html[dir=rtl] :is(dialog,.modal-content,.sheet,.panel){text-align:start}
 @media(max-width:760px){html[dir=rtl] :is(.form-grid,.settings-grid,.form-row){min-width:0}html[dir=rtl] :is(input,select,textarea){max-width:100%;box-sizing:border-box}html[dir=rtl] dialog{max-width:calc(100vw - 24px);box-sizing:border-box}}
+
+.portal-skip-link{position:fixed;inset-block-start:12px;inset-inline-start:12px;z-index:2147483647;padding:8px 16px;border-radius:8px;background:#153d55;color:#e2f6ff}
+.portal-skip-link:not(:focus){clip-path:inset(50%);inline-size:1px;block-size:1px;overflow:hidden}
+.sidebar.sb2 .sb2-link:focus-visible,.nx-mobile-nav a:focus-visible{outline-offset:-3px}
+.nx-mobile-nav a[aria-current="page"]{color:var(--portal-cyan,#66d3ed)}
+.portal-reseller-workspace .owner-tabs button:focus-visible{outline-offset:-3px}
+.portal-reseller-workspace .table-scroll{overscroll-behavior-inline:contain}

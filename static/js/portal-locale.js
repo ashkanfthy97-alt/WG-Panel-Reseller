@@ -5,6 +5,7 @@
     "Dashboard":"داشبورد","Overview":"نمای کلی","Peers":"Peerها","Subscriptions":"اشتراک‌ها","Nodes":"سرورها","Panel Center":"مرکز عملیات","Activity logs":"گزارش فعالیت","Backup":"پشتیبان‌گیری","Settings":"تنظیمات","API Docs":"مستندات API","Main workspace":"فضای اصلی","Manage nodes":"مدیریت سرورها","Network overview":"نمای کلی شبکه","Peer workspace":"مدیریت Peerها","Create peer":"ساخت Peer","Refresh":"تازه‌سازی","Connected peers":"Peerهای متصل","Active subscriptions":"اشتراک‌های فعال","Telegram hub":"ربات تلگرام","Telegram":"تلگرام","Sign in":"ورود","Sign In":"ورود","Log in":"ورود","Login":"ورود","Register":"ثبت حساب","Create account":"ساخت حساب","Username":"نام کاربری","Email":"ایمیل","Password":"رمز عبور","Confirm password":"تکرار رمز عبور","Remember me":"مرا به خاطر بسپار","Sign out":"خروج","Password & security":"رمز و امنیت","Save profile":"ذخیرهٔ پروفایل","Navigation":"دسترسی‌ها","Management":"مدیریت","Secure management":"مدیریت اتصال و سرویس‌ها","Resellers":"نمایندگی‌ها"
   }));
   dictionary.set("Reseller","نماینده");
+  dictionary.set("Skip to content","رفتن به محتوای اصلی");
   dictionary.set("Welcome back","خوش آمدید");
   dictionary.set("Sign in to your WG Portal","وارد پنل خود شوید");
   dictionary.set("Your username","نام کاربری شما");
@@ -38,11 +39,7 @@
   try { const saved=localStorage.getItem("wgportal-language"); if(saved === "en" || saved === "fa") language = saved; } catch { /* Storage is optional. */ }
   const selector = "[data-portal-ui],.sb2-text,.sb2-section,.nx-workspace-picker a,.nx-workspace-picker summary span,.nx-mobile-nav a,.nx-breadcrumb span,.nx-breadcrumb b,.nx-search-trigger span,.account-signout,.auth-header .muted,.auth-card .hint,label,button,legend,th,.modal-title,.empty-state,.help-text,.status-text,[role=alert],[role=status],.toast,.toast-message,.status-pill,.badge,#peer-status-label,#activation-label,#time-left,#data-left,#nx-dashboard :is(p,span,small,strong,b,th,dt,dd,button,a),.peerx-form-modal :is(p,span,small,strong,b,legend,label,button),#iface-create-modal :is(p,span,small,strong,b,legend,label,button),.portal-interface-defaults :is(p,span,small,strong,b,label,button)";
   const protectedData = "script,style,pre,code,kbd,samp,textarea,[contenteditable=true],[data-no-translate],[translate=no],#peer-name,#sub-name,#peer-address,#peer-endpoint,#peer-public-key,.peer-name,.client-name,.node-name,.node-title,.profile-name,.profile-label,[data-peer-name],[data-node-name],[data-profile-name],.nx-peer-identity";
-  function localized(key) {
-    if (dictionary.has(key)) return dictionary.get(key);
-    const compact=String(key).replace(/\s+/g," ").trim();
-    if(dictionary.has(compact)) return dictionary.get(compact);
-    const patterns = [
+  const patterns = [
       [/^(\d+) documented methods$/,n=>`${n} روش مستند`],
       [/^Endpoint for (.+)\.$/,name=>`مسیر عملیات ${name}.`],
       [/^Node agent endpoint for (.+)\.$/,name=>`مسیر عامل سرور: ${name}.`],
@@ -55,7 +52,11 @@
       [/^(\d+) blocked or disabled polic(?:y|ies)$/,n=>`${n} دسترسی مسدود یا غیرفعال`],
       [/^Expiring within 7 days\.(?: (\d+) other policies are blocked or disabled\.)?$/,n=>`انقضا در ۷ روز آینده.${n ? ` ${n} دسترسی دیگر مسدود یا غیرفعال است.` : ""}`],
       [/^Updated (.+) · (.+)$/,(time,zone)=>`آخرین دریافت ${time} · ${zone}`]
-    ];
+  ];
+  function localized(key) {
+    if (dictionary.has(key)) return dictionary.get(key);
+    const compact=String(key).replace(/\s+/g," ").trim();
+    if(dictionary.has(compact)) return dictionary.get(compact);
     for (const [pattern, format] of patterns) {const match = compact.match(pattern);if(match) return format(...match.slice(1));}
     return null;
   }
@@ -84,19 +85,19 @@
       spark.data.datasets[0].borderColor=color;spark.data.datasets[0].backgroundColor=color+"18";spark.update("none");
     });
   }
-  function apply() {
-    document.documentElement.lang = language;
-    document.documentElement.dir = language === "fa" ? "rtl" : "ltr";
-    document.querySelectorAll(selector).forEach((element) => {
-      if(element.closest(protectedData) || element.closest("[data-portal-fa]") || (element.closest("#nx-recent-peers") && !element.matches(".nx-status-pill,.nx-empty"))) return;
+  const localizable = `${selector},[data-portal-fa][data-portal-en],[placeholder],[title],[aria-label]`;
+  function translateElement(element) {
+    if (element.closest(protectedData)) return;
+    if (element.matches("[data-portal-fa][data-portal-en]")) {
+      const value = element.getAttribute(`data-portal-${language}`);
+      if (element.textContent !== value) element.textContent = value;
+    } else if (element.matches(selector) && !element.closest("[data-portal-fa]") &&
+      (!element.closest("#nx-recent-peers") || element.matches(".nx-status-pill,.nx-empty"))) {
       element.childNodes.forEach((node) => {
-        if(node.nodeType !== Node.TEXT_NODE) return;
-        translateNode(node);
+        if (node.nodeType === Node.TEXT_NODE) translateNode(node);
       });
-    });
-    document.querySelectorAll("[data-portal-fa][data-portal-en]").forEach((element)=>{const value=element.getAttribute(`data-portal-${language}`);if(element.textContent!==value)element.textContent=value;});
-    document.querySelectorAll("[placeholder],[title],[aria-label]").forEach((element)=>{
-      if(element.closest(protectedData)) return;
+    }
+    if (element.matches("[placeholder],[title],[aria-label]")) {
       const originalsByName=attributeOriginals.get(element) || {};
       ["placeholder","title","aria-label"].forEach(name=>{
         if(!element.hasAttribute(name)) return;
@@ -110,7 +111,22 @@
         if(current!==rendered) element.setAttribute(name,rendered);
       });
       attributeOriginals.set(element,originalsByName);
-    });
+    }
+  }
+  function translateTree(root) {
+    if (root instanceof Element) {
+      if (root.closest(protectedData)) return;
+      if (root.matches(localizable)) translateElement(root);
+    }
+    root.querySelectorAll(localizable).forEach(translateElement);
+  }
+  function applyDirection() {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === "fa" ? "rtl" : "ltr";
+  }
+  function apply() {
+    applyDirection();
+    translateTree(document);
     document.querySelectorAll("#portal-language-toggle,#portal-language-toggle-mobile").forEach((toggle)=>{const value=language === "fa" ? "EN" : "فارسی";if(toggle.textContent!==value)toggle.textContent=value;toggle.setAttribute("aria-label",language === "fa" ? "Switch to English" : "تغییر زبان به فارسی");});
     const management = document.getElementById("portal-management-link");
     if(management){const value=language === "fa" ? "مدیریت اتصال و سرویس‌ها" : "Secure management";if(management.textContent!==value)management.textContent=value;}
@@ -146,7 +162,7 @@
     } catch (_) {
       state.dataset.portalFa = "دریافت آمار نمایندگی ناموفق بود؛ برای بررسی، مدیریت نمایندگان را باز کنید.";
       state.dataset.portalEn = "Reseller totals could not be loaded. Open Manage resellers to inspect them.";
-    } finally { clearTimeout(timer); apply(); }
+    } finally { clearTimeout(timer); translateTree(state); renderResellerSummary(); }
   }
   function init() {
     const resellerScope = document.body?.dataset.portalShellRole === "reseller";
@@ -180,16 +196,32 @@
     loadResellerSummary();
     window.WGPortalLocaleReady = true;
     document.getElementById("nx-refresh")?.addEventListener("click", loadResellerSummary);
-    // Native tabs insert controls and status messages after loading. Observe the
-    // common body once; exact dictionaries and protected data boundaries still apply.
+    // Process only inserted subtrees and modified text in the native UI.
     if(document.body){
-      let queued=false;
-      const observer=new MutationObserver(()=>{
-        if(queued) return;
-        queued=true;requestAnimationFrame(()=>{queued=false;apply();});
+      const observe = () => observer.observe(document.body,{subtree:true,childList:true,characterData:true});
+      const observer=new MutationObserver(records=>{
+        const added = new Set();
+        const changed = new Set();
+        for (const record of records) {
+          const target = record.target instanceof Element ? record.target : record.target.parentElement;
+          if (target?.isConnected && target.matches(localizable)) changed.add(target);
+          for (const node of record.addedNodes) {
+            if (node instanceof Element && node.isConnected) added.add(node);
+          }
+        }
+        observer.disconnect();
+        try {
+          const insideAdded = node => {
+            for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+              if (added.has(parent)) return true;
+            }
+            return false;
+          };
+          for (const node of added) if (!insideAdded(node)) translateTree(node);
+          for (const node of changed) if (!added.has(node) && !insideAdded(node)) translateElement(node);
+        } finally { observe(); }
       });
-      observer.observe(document.body,{subtree:true,childList:true,characterData:true});
-      window.addEventListener("pagehide",()=>observer.disconnect(),{once:true});
+      observe();
     }
     window.addEventListener("wg-theme-change",themeCharts);
     window.addEventListener("storage",(event)=>{if(event.key === "wgportal-language"){language=event.newValue === "en" ? "en" : "fa";apply();themeCharts();}});
@@ -198,15 +230,11 @@
     getLanguage: () => language,
     setLanguage(value) {if(value !== "fa" && value !== "en") return; language=value;apply();themeCharts();}
   });
-  // This small local script is the first script in <head>. Translate each parsed
-  // chunk before paint, rather than waiting for later deferred dashboard code.
-  apply();
+  // Set direction before layout and translate the parsed page once.
+  applyDirection();
   if(document.readyState === "loading") {
-    const earlyObserver = new MutationObserver(apply);
-    earlyObserver.observe(document.documentElement,{subtree:true,childList:true,characterData:true});
     const ready = () => {
       if(document.readyState === "loading") return;
-      earlyObserver.disconnect();
       document.removeEventListener("readystatechange",ready);
       init();
     };
