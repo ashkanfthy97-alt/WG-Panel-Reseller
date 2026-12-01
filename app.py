@@ -498,6 +498,13 @@ def _log_request(resp):
     return resp
 
 
+@app.url_defaults
+def _panel_frontend_asset_revision(endpoint, values):
+    filename = values.get('filename', '')
+    if endpoint == 'static' and filename.endswith(('.css', '.js')):
+        values.setdefault('rev', PANEL_VERSION)
+
+
 def _versioned_panel_asset(response):
     return (request.endpoint == 'static'
             and request.path.endswith(('.css', '.js'))
@@ -14913,7 +14920,9 @@ def _expiry_tick_on_requests():
     global _EXPIRY_LAST_TS
 
     try:
-        if (request.path or '').startswith('/static/'):
+        if (request.path or '').startswith('/static/') or request.endpoint in {
+            'portal_studio_guide', 'portal_studio_guide_peers'
+        }:
             return
 
         now = time.time()
@@ -18953,6 +18962,16 @@ def logout():
 @login_required
 def index():
     return render_template('index.html')
+
+
+@app.get('/guide')
+def portal_studio_guide():
+    return render_template('portal-studio-guide.html', topic='overview')
+
+
+@app.get('/guide/peers')
+def portal_studio_guide_peers():
+    return render_template('portal-studio-guide.html', topic='peers')
 
 
 @app.get('/api/health-center')

@@ -1,0 +1,62 @@
+{%- set lang = 'en' if request.args.get('lang', request.cookies.get('wgportal-language')) == 'en' else 'fa' -%}
+{%- set fa = lang == 'fa' -%}
+{%- set overview = topic == 'overview' -%}
+{%- set overview_title = 'راهنمای WG Portal' if fa else 'WG Portal guide' -%}
+{%- set peers_title = 'ساخت و اتصال Peer' if fa else 'Create and connect a peer' -%}
+{%- set title = overview_title if overview else peers_title -%}
+{%- set topic_endpoint = 'portal_studio_guide' if overview else 'portal_studio_guide_peers' -%}
+{%- set explicit_lang = request.args.get('lang') -%}
+{%- set alternate_url = url_for(topic_endpoint, lang='en' if fa else 'fa') -%}
+<!doctype html>
+<html lang="{{ lang }}" dir="{{ 'rtl' if fa else 'ltr' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/portal-studio-guide.css', rev=PANEL_ASSET_REVISION|default(none)) }}">
+  <script defer src="{{ url_for('static', filename='js/portal-studio.js', rev=PANEL_ASSET_REVISION|default(none)) }}"></script>
+</head>
+<body>
+  <div class="guide-shell" data-barba="wrapper" data-studio-guide>
+    <header class="guide-header">
+      <a class="guide-brand" href="{{ url_for('portal_studio_guide', lang=explicit_lang) }}" data-guide-topic="overview">
+        <img src="{{ url_for('static', filename='img/wg-portal-logo.png') }}" width="36" height="36" alt="">
+        <span>WG Portal</span>
+      </a>
+      <div class="guide-header-actions">
+        <a class="guide-language" href="{{ alternate_url }}" data-guide-language lang="{{ 'en' if fa else 'fa' }}" data-barba-prevent>{{ 'English' if fa else 'فارسی' }}</a>
+        <a class="guide-button" href="{{ url_for('index') }}" data-barba-prevent>{{ 'ورود به پنل' if fa else 'Open panel' }}</a>
+      </div>
+    </header>
+    <nav class="guide-nav" aria-label="{{ 'فهرست راهنما' if fa else 'Guide contents' }}">
+      <a href="{{ url_for('portal_studio_guide', lang=explicit_lang) }}" data-guide-topic="overview"{% if overview %} aria-current="page"{% endif %}>{{ 'شروع کار' if fa else 'Getting started' }}</a>
+      <a href="{{ url_for('portal_studio_guide_peers', lang=explicit_lang) }}" data-guide-topic="peers"{% if not overview %} aria-current="page"{% endif %}>{{ peers_title }}</a>
+    </nav>
+    <main class="guide-main" data-barba="container" data-barba-namespace="{{ topic }}" data-guide-topic="{{ topic }}" data-guide-title="{{ title }}" data-guide-language-href="{{ alternate_url }}">
+      <section class="guide-hero">
+        <h1 tabindex="-1">{{ title }}</h1>
+        {% if overview %}
+        <p>{{ 'ساخت اتصال وایرگارد و راه‌اندازی آن روی گوشی یا رایانه.' if fa else 'Create a WireGuard connection and set it up on a phone or computer.' }}</p>
+        {% else %}
+        <p>{{ 'از ساخت سرویس تا بررسی اولین اتصال وایرگارد.' if fa else 'From creating a service to verifying its first WireGuard connection.' }}</p>
+        {% endif %}
+      </section>
+      {% if overview %}
+      <section class="guide-content">
+        <h2>{{ 'برای شروع چه چیزی لازم است؟' if fa else 'What do you need to get started?' }}</h2>
+        <p>{{ 'برای ایجاد سرویس، به حساب مدیر یا نماینده با دسترسی ساخت Peer نیاز دارید. اگر فایل کانفیگ یا QR را دریافت کرده‌اید، مستقیم به بخش اتصال بروید.' if fa else 'To create a service, use an administrator or reseller account with permission to create peers. If you already have a configuration or QR code, go straight to the connection instructions.' }}</p>
+        <a class="guide-button" href="{{ url_for('portal_studio_guide_peers', lang=explicit_lang) }}" data-guide-topic="peers">{{ peers_title }} <span aria-hidden="true">{{ '←' if fa else '→' }}</span></a>
+      </section>
+      {% else %}
+      <section class="guide-content">
+        <ol class="guide-steps">
+          <li><h2>{{ 'سرویس را بسازید' if fa else 'Create the service' }}</h2><p>{{ 'در پنل مدیر، ساخت Peer را باز کنید. در پنل نماینده، وارد سرویس‌ها و کانفیگ‌ها شوید. نام، مدت و حجم را بر اساس دسترسی حساب وارد کنید و سرویس را بسازید.' if fa else 'In the admin panel, open Create peer. In the reseller panel, open Services and configs. Enter a name, duration, and traffic allowance as permitted by the account, then create the service.' }}</p></li>
+          <li><h2>{{ 'کانفیگ را وارد کنید' if fa else 'Import the configuration' }}</h2><p>{{ 'برای گوشی، QR را در برنامهٔ WireGuard اسکن کنید. برای رایانه، فایل کانفیگ را در همان برنامه وارد کنید. فایل و QR حاوی کلید خصوصی هستند و باید فقط در اختیار کاربر همان سرویس قرار بگیرند.' if fa else 'On a phone, scan the QR code in the WireGuard app. On a computer, import the configuration file into WireGuard. The file and QR code contain a private key. Share them only with the intended user.' }}</p></li>
+          <li><h2>{{ 'اتصال را بررسی کنید' if fa else 'Verify the connection' }}</h2><p>{{ 'تونل را روشن کنید و اتصال را امتحان کنید. در صورت دسترسی، زمان آخرین اتصال و مصرف ترافیک را از فهرست Peerهای پنل بررسی کنید.' if fa else 'Activate the tunnel and test the connection. If your account has access, check the last connection time and traffic in the panel’s peer list.' }}</p></li>
+        </ol>
+      </section>
+      {% endif %}
+    </main>
+  </div>
+</body>
+</html>

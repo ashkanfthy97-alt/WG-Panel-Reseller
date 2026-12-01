@@ -1,0 +1,414 @@
+/* The Studio appearance is layered onto native pages and controls. */
+html[data-portal-skin="studio"][data-theme][data-design] {
+  --studio-canvas: #10191d;
+  --studio-rail: #111f24;
+  --studio-panel: #17272c;
+  --studio-raised: #203238;
+  --studio-field: #101f24;
+  --studio-line: #35484b;
+  --studio-text: #f0f3ea;
+  --studio-muted: #a9bbb8;
+  --studio-accent: #d3ef86;
+  --studio-ink: #1a2512;
+  --studio-tint: #35452d;
+  --studio-radius: 14px;
+  --portal-bg: var(--studio-canvas);
+  --portal-panel: var(--studio-panel);
+  --portal-raised: var(--studio-raised);
+  --portal-line: var(--studio-line);
+  --portal-cyan: var(--studio-accent);
+  --portal-muted: var(--studio-muted);
+  --nx-primary: var(--studio-accent);
+  --m-text: var(--studio-text);
+  --m-tint: var(--studio-tint);
+  --ws-text: var(--studio-text);
+  --ws-soft: var(--studio-tint);
+  --theme-bg: var(--studio-canvas);
+  --theme-surface: var(--studio-panel);
+  --theme-surface-2: var(--studio-raised);
+  --theme-surface-3: var(--studio-raised);
+  --theme-border: var(--studio-line);
+  --theme-text: var(--studio-text);
+  --theme-muted: var(--studio-muted);
+  --theme-accent: var(--studio-accent);
+  --theme-accent-soft: var(--studio-tint);
+  --ui-control: var(--studio-text);
+  --ui-control-bg: var(--studio-raised);
+  --ui-control-line: var(--studio-line);
+  --bg: var(--studio-canvas);
+  --card: var(--studio-panel);
+  --surface: var(--studio-panel);
+  --text: var(--studio-text);
+  --muted: var(--studio-muted);
+  --line: var(--studio-line);
+  --accent: var(--studio-accent);
+
+  &[data-theme="light"] {
+    --studio-canvas: #eff2e9;
+    --studio-rail: #f8faf2;
+    --studio-panel: #fdfef9;
+    --studio-raised: #e7eddf;
+    --studio-field: #f3f6ee;
+    --studio-line: #c3cebe;
+    --studio-text: #202b25;
+    --studio-muted: #4a6055;
+    --studio-accent: #3e581d;
+    --studio-ink: #f7ffec;
+    --studio-tint: #e0ebcf;
+    color-scheme: light;
+  }
+
+  body, .main {
+    background: var(--studio-canvas) !important;
+    color: var(--studio-text) !important;
+  }
+
+  :is(.sidebar.sb2, .nx-topbar, .nx-mobile-nav, .wg-mobile-topbar) {
+    background: var(--studio-rail) !important;
+    border-color: var(--studio-line) !important;
+    color: var(--studio-text) !important;
+  }
+
+  .sidebar.sb2 .sb2-link {
+    color: var(--studio-muted);
+    border-radius: 9px;
+  }
+
+  .sidebar.sb2 .sb2-link > i {
+    background: var(--studio-raised);
+    color: var(--studio-muted);
+  }
+
+  .sidebar.sb2 .sb2-link:is(.active, [aria-current="page"]) {
+    background: var(--studio-tint) !important;
+    border-color: var(--studio-line) !important;
+    color: var(--studio-accent) !important;
+    box-shadow: none !important;
+  }
+
+  :is(.sb2-link.active, .sb2-link[aria-current="page"]) > i {
+    color: var(--studio-accent);
+  }
+
+  :is(.studio-guide-link, .portal-shell-tools button, .portal-mobile-language) {
+    background: var(--studio-raised);
+    border-color: var(--studio-line);
+    color: var(--studio-text);
+  }
+
+  .studio-guide-link:not([hidden]) {
+    display: block;
+    padding: 6px 10px;
+    color: var(--studio-accent);
+    font-size: .8rem;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--studio-accent);
+    outline-offset: 3px;
+  }
+
+  :is(.nx-surface, .metric-pro, .card, .subx-modal, .modal-content, .pu-dialog, .nodes-summary__card),
+  #nx-dashboard :is(.nx-metric, .nx-telegram) {
+    background: var(--studio-panel) !important;
+    border-color: var(--studio-line) !important;
+    border-radius: var(--studio-radius);
+    color: var(--studio-text);
+    box-shadow: none;
+  }
+
+  :is(.commerce-heading, .peer-page-hero, .nodes-header, .ops2-hero, .logs-header, .portal-reseller-workspace .intro) {
+    background: var(--studio-panel) !important;
+    border: 1px solid var(--studio-line);
+    border-inline-start: 4px solid var(--studio-accent);
+    border-radius: var(--studio-radius);
+    color: var(--studio-text);
+  }
+
+  :is(.commerce-heading, .peer-page-hero, .nodes-header, .ops2-hero, .portal-reseller-workspace .intro) p,
+  :is(.nx-card-head, .portal-reseller-workspace .card) .muted,
+  .portal-summary-values span,
+  .portal-reseller-summary p {
+    color: var(--studio-muted);
+  }
+
+  :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) {
+    background-color: var(--studio-field);
+    border-color: var(--studio-line);
+    color: var(--studio-text);
+  }
+
+  :is(.owner-tabs, .dealer-tabs) button[aria-selected="true"],
+  #panel-sidebar button[data-design-choice="studio"][aria-pressed="true"] {
+    background: var(--studio-accent) !important;
+    border-color: var(--studio-accent) !important;
+    color: var(--studio-ink) !important;
+  }
+
+  .portal-welcome {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 23px;
+    min-height: 260px;
+    padding: clamp(24px, 3.1vw, 48px);
+    border: 1px solid #43564a;
+    border-radius: 19px;
+    background: #10191d;
+    color: #f0f3ea;
+    box-shadow: none;
+  }
+
+  .portal-welcome::before {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: linear-gradient(90deg, #10191d 4%, #10191ded 34%, #10191d20 76%),
+      url("../img/studio-network.webp") center right / cover no-repeat;
+  }
+
+  &[dir="rtl"] .portal-welcome::before {
+    transform: scaleX(-1);
+  }
+
+  .portal-welcome .ws-eyebrow {
+    color: #d3ef86;
+    font-size: .77rem;
+  }
+
+  .portal-welcome h1 {
+    color: #f0f3ea;
+    font-size: clamp(28px, 3.5vw, 50px) !important;
+    line-height: 1.24;
+  }
+
+  .portal-welcome p {
+    color: #d7e1d7;
+    font-size: .9rem;
+  }
+
+  .portal-welcome-wave {
+    display: none;
+  }
+
+  .portal-welcome .nx-page-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .portal-welcome .nx-page-actions .nx-button {
+    background: #25373c !important;
+    border: 1px solid #5a7163 !important;
+    border-radius: 9px;
+    color: #f0f3ea !important;
+  }
+
+  .portal-welcome .nx-page-actions .nx-button.primary {
+    background: #d3ef86 !important;
+    border-color: #d3ef86 !important;
+    color: #1a2512 !important;
+  }
+
+  .nx-health-strip, .ws-shortcuts :is(a, button) {
+    background: var(--studio-rail) !important;
+    border: 1px solid var(--studio-line);
+    border-radius: 10px;
+  }
+
+  #nx-dashboard .nx-metric .nx-metric-icon {
+    background: var(--studio-tint) !important;
+    color: var(--studio-accent) !important;
+    border-radius: 8px;
+  }
+
+  :is(.nx-metric, .dealer-stat) strong, .portal-summary-values strong {
+    color: var(--studio-text);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+  }
+
+  .portal-summary-heading a {
+    color: var(--studio-accent);
+  }
+
+  .portal-summary-heading {
+    align-items: flex-start;
+  }
+
+  .portal-summary-values > div {
+    min-width: 0;
+    padding-inline-start: 12px;
+    border-inline-start: 2px solid var(--studio-line);
+  }
+
+  .portal-summary-values strong {
+    overflow-wrap: anywhere;
+  }
+
+  .portal-reseller-workspace :is(.dealer-panels, .table-scroll) {
+    min-width: 0;
+  }
+
+  .portal-reseller-workspace {
+    --portal-bg: var(--studio-canvas);
+    --portal-panel: var(--studio-panel);
+    --portal-line: var(--studio-line);
+    --portal-cyan: var(--studio-accent);
+    --portal-muted: var(--studio-muted);
+    --line: var(--studio-line);
+    --muted: var(--studio-muted);
+    background: transparent !important;
+    color: var(--studio-text);
+  }
+
+  .portal-reseller-workspace .intro {
+    align-items: center;
+    padding: clamp(18px, 3vw, 33px);
+  }
+
+  .portal-reseller-workspace :is(.eyebrow, .dealer-stat i) {
+    color: var(--studio-accent);
+  }
+
+  .portal-reseller-workspace .dealer-stat i {
+    background: var(--studio-tint);
+    border-radius: 8px;
+  }
+
+  .portal-reseller-workspace :is(.dealer-stat span, .dealer-recent td small) {
+    color: var(--studio-muted);
+  }
+
+  .portal-reseller-workspace .dealer-traffic-list progress {
+    accent-color: var(--studio-accent);
+  }
+
+  :is(.nx-connections, .portal-reseller-workspace) :is(th, td) {
+    border-color: var(--studio-line);
+  }
+
+  :is(.nx-connections, .portal-reseller-workspace) th {
+    background: var(--studio-raised);
+    color: var(--studio-muted);
+  }
+
+  :is(.studio-arrange, [data-studio-handle]) {
+    background: var(--studio-raised);
+    border: 1px solid var(--studio-line);
+    border-radius: 8px;
+    color: var(--studio-text);
+  }
+
+  [data-studio-handle]:not([hidden]) {
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .studio-arrange:not([hidden]) {
+    display: block;
+    justify-self: start;
+    width: fit-content;
+    margin-block-end: 10px;
+    padding: 6px 12px;
+    cursor: pointer;
+  }
+
+  .studio-arrange[aria-pressed="true"] {
+    background: var(--studio-accent);
+    color: var(--studio-ink);
+  }
+
+  .studio-card-controls:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-block-start: 8px;
+  }
+
+  .nx-metric .studio-card-controls {
+    position: absolute;
+    inset-inline: 12px;
+    inset-block-end: 8px;
+  }
+
+  .nx-metric:has(.studio-card-controls:not([hidden])) :is(small, canvas) {
+    bottom: 56px;
+  }
+
+  .nx-metric:has(.studio-card-controls:not([hidden])) {
+    padding-block-end: 88px;
+  }
+
+  .dealer-stat .studio-card-controls {
+    grid-column: 1 / -1;
+  }
+
+  .studio-card-controls button {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 4px 8px;
+    background: var(--studio-field);
+    border: 1px solid var(--studio-line);
+    border-radius: 6px;
+    color: var(--studio-text);
+  }
+
+  .studio-muuri {
+    display: block !important;
+    position: relative;
+  }
+
+  .studio-muuri > .studio-muuri-item {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: var(--studio-item-width);
+    margin: 0 !important;
+    transition: none;
+  }
+
+  .studio-muuri > .studio-item-dragging {
+    z-index: 4;
+  }
+}
+
+@media (min-width: 1280px) {
+  html[data-portal-skin="studio"][data-theme][data-design] #nx-dashboard:has(> .portal-reseller-summary) {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    column-gap: 16px;
+
+    > * { grid-column: 1 / -1; }
+
+    > .portal-welcome { grid-area: 1 / 1; }
+
+    > .portal-reseller-summary {
+      grid-area: 1 / 2;
+      align-content: center;
+    }
+
+    .portal-summary-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}
+
+@media (max-width: 760px) {
+  html[data-portal-skin="studio"][data-theme][data-design] .portal-welcome {
+    min-height: 230px;
+    padding: 22px 18px;
+
+    &::before {
+      background-image: linear-gradient(90deg, #10191d 1%, #10191de8 53%, #10191d70 95%), url("../img/studio-network.webp");
+    }
+  }
+}
+
+@media (max-width: 390px) {
+  html[data-portal-skin="studio"][data-theme][data-design] {
+    .nx-metric .studio-card-controls { inset-inline: 8px; }
+
+    .studio-card-controls button { min-width: 30px; }
+  }
+}

@@ -26,7 +26,41 @@
   function json(value,fallback={}){if(!value.trim())return fallback;try{return JSON.parse(value);}catch{throw new Error('ساختار تنظیمات صحیح نیست؛ قالب JSON را بررسی کنید.');}}
   function pretty(value){return JSON.stringify(value??{},null,2);}
   async function load(name,{force=false}={}){if(!force&&cache.has(name))return cache.get(name);const endpoints={bank:'payment-destinations',support:'tickets',trials:'settings',notifications:'settings'};const value=await api('/'+(endpoints[name]||name));cache.set(name,value);return value;}
-  async function showTab(name,{focus=false,force=false}={}){if(!tabs.some(item=>item[0]===name))name='dashboard';currentTab=name;const request=++generation;document.querySelectorAll('[data-commerce-tab]').forEach(button=>{const active=button.dataset.commerceTab===name;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;});$('#commerce-panel').setAttribute('aria-labelledby','commerce-tab-'+name);$('#commerce-loading').hidden=false;$('#commerce-panel').setAttribute('aria-busy','true');status('');try{const value=await load(name,{force});if(request!==generation)return;const root=$('#commerce-panel');root.replaceChildren();await renderers[name](root,value);if(focus)root.focus({preventScroll:true});history.replaceState(null,'','#'+name);}catch(error){if(request!==generation)return;$('#commerce-panel').replaceChildren();status(error.message,'error');const root=card($('#commerce-panel'),'اطلاعات دریافت نشد');root.append(control('تلاش دوباره',()=>showTab(name,{force:true}),'secondary'));}finally{if(request===generation){$('#commerce-loading').hidden=true;$('#commerce-panel').setAttribute('aria-busy','false');}}}
+  async function showTab(name, {focus = false, force = false} = {}) {
+    if (!tabs.some(item => item[0] === name)) name = 'dashboard';
+    currentTab = name;
+    const request = ++generation;
+    const panel = $('#commerce-panel');
+    const warm = !force && cache.has(name);
+    document.querySelectorAll('[data-commerce-tab]').forEach(button => {
+      const selected = button.dataset.commerceTab === name;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    });
+    panel.setAttribute('aria-labelledby', 'commerce-tab-' + name);
+    panel.setAttribute('aria-busy', 'true');
+    panel.replaceChildren();
+    $('#commerce-loading').hidden = warm;
+    history.replaceState(null, '', '#' + name);
+    status('');
+    try {
+      const value = warm ? cache.get(name) : await load(name, {force});
+      if (request !== generation) return;
+      await renderers[name](panel, value);
+      if (request === generation && focus) panel.focus({preventScroll:true});
+    } catch (error) {
+      if (request !== generation) return;
+      panel.replaceChildren();
+      status(error.message, 'error');
+      const root = card(panel, 'اطلاعات دریافت نشد');
+      root.append(control('تلاش دوباره', () => showTab(name, {force:true}), 'secondary'));
+    } finally {
+      if (request === generation) {
+        $('#commerce-loading').hidden = true;
+        panel.setAttribute('aria-busy', 'false');
+      }
+    }
+  }
   async function saved(message){cache.clear();$('#commerce-dialog').close();await showTab(currentTab,{force:true});status(message,'success');}
 
   function amountPrices(parent,storedPricing){
@@ -347,7 +381,7 @@
       });
       supportReceipts(card(root,'رسیدهای پرداخت'),value.receipts||[],{showCustomer:true});
     },
-    async jobs(root,value){heading(root,'صف عملیات و اعلان‌ها');table(root,['شناسه','نوع','وضعیت','تلاش‌ها','آخرین نتیجه','عملیات'],value.jobs||[],(row,item)=>{cell(row,item.id);cell(row,({provision:'ساخت سرویس',notification:'اعلان تلگرام',renew:'تمدید',expire:'پایان اعتبار'}[item.kind]||item.kind));cell(row,badge(item.status));cell(row,item.attempts??0);cell(row,item.last_error?'نیازمند بررسی مدیر':date(item.updated_at||item.created_at));const actions=node('div',undefined,'commerce-actions');actions.append(control('جزئیات',()=>{const content=modal('جزئیات عملیات');detail(content,[['شناسه',item.id],['وضعیت',labels[item.status]||item.status],['نوع',item.kind],['خطا',item.last_error||'—'],['زمان',date(item.updated_at||item.created_at)]]);},'secondary'));if(item.kind!=='notification'&&['failed','pending','uncertain'].includes(item.status))actions.append(control('بررسی و بازیابی',async()=>{const content=modal('بررسی عملیات');content.append(node('p','عملیات نامطمئن ابتدا با Peerهای موجود تطبیق داده می‌شود. بدون بررسی، ساخت مجدد انجام نمی‌شود.','payment-note'));const form=node('form'),note=field(form,'توضیح بررسی مدیر','reconcile-note',{type:'textarea',required:true});submit(form,'ثبت درخواست بررسی',async()=>{const payload={note:note.value.trim()},operation=unique('reconcile:'+item.id,payload);await api('/jobs/'+Number(item.id)+'/reconcile',{method:'POST',data:payload,key:operation.key});operation.done();await saved('درخواست بررسی عملیات ثبت شد.');});content.append(form);},'secondary'));cell(row,actions);});const section=card(root,'رویدادهای مدیریتی');try{const audit=await api('/audit');table(section,['زمان','مدیر','عملیات','مرجع'],audit.audit||audit.events||[],(row,item)=>{cell(row,date(item.created_at));cell(row,item.actor);cell(row,item.action);cell(row,item.entity_id||item.reference||'—');});}catch{section.append(node('p','سابقه دریافت نشد؛ دوباره تازه‌سازی کنید.'));}const health=card(root,'وضعیت اجزای فروش');try{const response=await api('/health');detail(health,[['وضعیت سرویس',response.ok?'پاسخ‌گو':'نیازمند بررسی'],['اجرای بات',response.bot?.status==='running'?'فعال':response.bot?.bot_enabled||response.bot?.enabled?'در حال راه‌اندازی':'غیرفعال'],['وضعیت پردازش صف',response.runtime?.state==='running'?'فعال':response.runtime?.state==='disabled'?'غیرفعال':'نامشخص']]);}catch{health.append(node('p','وضعیت سرویس دریافت نشد.'));}}
+    async jobs(root,value){heading(root,'صف عملیات و اعلان‌ها');table(root,['شناسه','نوع','وضعیت','تلاش‌ها','آخرین نتیجه','عملیات'],value.jobs||[],(row,item)=>{cell(row,item.id);cell(row,({provision:'ساخت سرویس',notification:'اعلان تلگرام',renew:'تمدید',expire:'پایان اعتبار'}[item.kind]||item.kind));cell(row,badge(item.status));cell(row,item.attempts??0);cell(row,item.last_error?'نیازمند بررسی مدیر':date(item.updated_at||item.created_at));const actions=node('div',undefined,'commerce-actions');actions.append(control('جزئیات',()=>{const content=modal('جزئیات عملیات');detail(content,[['شناسه',item.id],['وضعیت',labels[item.status]||item.status],['نوع',item.kind],['خطا',item.last_error||'—'],['زمان',date(item.updated_at||item.created_at)]]);},'secondary'));if(item.kind!=='notification'&&['failed','pending','uncertain'].includes(item.status))actions.append(control('بررسی و بازیابی',async()=>{const content=modal('بررسی عملیات');content.append(node('p','عملیات نامطمئن ابتدا با Peerهای موجود تطبیق داده می‌شود. بدون بررسی، ساخت مجدد انجام نمی‌شود.','payment-note'));const form=node('form'),note=field(form,'توضیح بررسی مدیر','reconcile-note',{type:'textarea',required:true});submit(form,'ثبت درخواست بررسی',async()=>{const payload={note:note.value.trim()},operation=unique('reconcile:'+item.id,payload);await api('/jobs/'+Number(item.id)+'/reconcile',{method:'POST',data:payload,key:operation.key});operation.done();await saved('درخواست بررسی عملیات ثبت شد.');});content.append(form);},'secondary'));cell(row,actions);});const section=card(root,'رویدادهای مدیریتی');try{const audit=await api('/audit');table(section,['زمان','مدیر','عملیات','مرجع'],audit.audit||audit.events||[],(row,item)=>{cell(row,date(item.created_at));cell(row,item.actor);cell(row,item.action);cell(row,item.entity_id||item.reference||'—');});}catch{section.append(node('p','سابقه دریافت نشد؛ دوباره تازه‌سازی کنید.'));}if(!section.isConnected)return;const health=card(root,'وضعیت اجزای فروش');try{const response=await api('/health');detail(health,[['وضعیت سرویس',response.ok?'پاسخ‌گو':'نیازمند بررسی'],['اجرای بات',response.bot?.status==='running'?'فعال':response.bot?.bot_enabled||response.bot?.enabled?'در حال راه‌اندازی':'غیرفعال'],['وضعیت پردازش صف',response.runtime?.state==='running'?'فعال':response.runtime?.state==='disabled'?'غیرفعال':'نامشخص']]);}catch{health.append(node('p','وضعیت سرویس دریافت نشد.'));}}
   };
   const tablist=$('#commerce-tabs');for(const[name,label]of tabs){const button=control(label,()=>showTab(name,{focus:true}));button.id='commerce-tab-'+name;button.dataset.commerceTab=name;button.setAttribute('role','tab');button.setAttribute('aria-controls','commerce-panel');button.setAttribute('aria-selected',String(name===currentTab));button.tabIndex=name===currentTab?0:-1;tablist.append(button);}
   tablist.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const index=tabs.findIndex(item=>item[0]===currentTab),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowLeft'?1:-1)+tabs.length)%tabs.length;$('#commerce-tab-'+tabs[next][0]).focus();showTab(tabs[next][0]);});

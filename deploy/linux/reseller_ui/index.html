@@ -3,7 +3,7 @@
 {% block final_styles %}{{ super() }}<link rel="stylesheet" href="/reseller/assets/reseller.css?v=20261127">{% endblock %}
 {% block shell_sidebar %}{% if portal_shell_role == 'reseller' %}
 <aside class="sidebar sb2" id="panel-sidebar" aria-label="Reseller navigation">
-  <div class="logo"><img src="/static/img/wg-portal-logo.png" class="nx-logo" alt=""><span class="brand-title">WG Portal</span><span class="brand-abbr" aria-hidden="true">WG</span></div>
+  <div class="logo"><img src="/static/img/wg-portal-logo.png" class="nx-logo" width="34" height="34" alt=""><span class="brand-title">WG Portal</span><span class="brand-abbr" aria-hidden="true">WG</span></div>
   <div class="sb2-body"><nav class="nx-nav" id="reseller-navigation" aria-label="Reseller workspace">
     <details class="nx-workspace-picker"><summary><i class="fas fa-layer-group"></i><span id="workspace-label" data-fa="پنل نمایندگی" data-en="Reseller workspace">پنل نمایندگی</span><i class="fas fa-chevron-down"></i></summary></details>
     <div class="sb2-section" data-fa="دسترسی‌ها" data-en="Navigation">دسترسی‌ها</div>
@@ -12,7 +12,9 @@
 <a id="reseller-add-tab" class="sb2-link" href="#children" data-reseller-section="children"><i class="fas fa-users-gear" aria-hidden="true"></i><span class="sb2-text" data-fa="نماینده‌های من" data-en="My subresellers">نماینده‌های من</span></a>
 <a id="reseller-nav-bot" class="sb2-link" href="#bot" data-reseller-section="bot"><i class="fas fa-paper-plane" aria-hidden="true"></i><span class="sb2-text" data-fa="بات تلگرام" data-en="Telegram bot">بات تلگرام</span></a>
 <a id="reseller-nav-security" class="sb2-link" href="#security" data-reseller-section="security"><i class="fas fa-shield-halved" aria-hidden="true"></i><span class="sb2-text" data-fa="امنیت و ورود دومرحله‌ای" data-en="Security and two-factor login">امنیت و ورود دومرحله‌ای</span></a>
-</nav><div class="sb2-bottom"><div class="user-text"><strong>{{ portal_shell_username }}</strong><small data-fa="نماینده" data-en="Reseller">نماینده</small></div><div class="sb2-footer-actions"><button type="button" id="sidebar-reseller-logout" class="sb2-footer-icon" data-fa="خروج" data-en="Sign out">خروج</button><button id="sb2-pin" class="sb2-pin-ctl sb2-pin-compact" type="button" aria-label="Collapse sidebar"><i class="fas fa-angles-left"></i><span data-fa="جمع‌کردن" data-en="Collapse">جمع‌کردن</span></button></div></div></div></aside>
+</nav><div class="sb2-bottom">
+  {{ panel_design_picker() }}
+  <div class="user-text"><strong>{{ portal_shell_username }}</strong><small data-fa="نماینده" data-en="Reseller">نماینده</small></div><div class="sb2-footer-actions"><button type="button" id="sidebar-reseller-logout" class="sb2-footer-icon" data-fa="خروج" data-en="Sign out">خروج</button><button id="sb2-pin" class="sb2-pin-ctl sb2-pin-compact" type="button" aria-label="Collapse sidebar"><i class="fas fa-angles-left"></i><span data-fa="جمع‌کردن" data-en="Collapse">جمع‌کردن</span></button></div></div></div></aside>
 {% else %}{{ super() }}{% endif %}{% endblock %}
 {% block shell_topbar %}{% if portal_shell_role == 'reseller' %}
 <header class="nx-topbar modern-only"><div class="nx-breadcrumb"><i class="fas fa-house"></i><span data-fa="فضای کاری" data-en="Workspace">فضای کاری</span><span>/</span><b id="breadcrumb-title" data-fa="نمایندگی" data-en="Reseller">نمایندگی</b></div><div class="nx-topbar-actions"><span class="nx-avatar" aria-label="Reseller account">{{ portal_shell_username[:1]|upper }}</span></div></header>{% else %}{{ super() }}{% endif %}{% endblock %}

@@ -1,0 +1,209 @@
+/* Three local workspaces share the same mounted dashboard, polling and forms. */
+.studio-desk-toolbar[hidden] { display: none !important; }
+
+html[data-portal-skin="studio"][data-theme][data-design] {
+  .studio-desk-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    border-block-end: 1px solid var(--studio-line);
+    padding-block: 3px 9px;
+  }
+  .studio-desk-views { display: flex; flex-wrap: wrap; gap: 4px; }
+  .studio-desk-views button, .studio-desk-toolbar .studio-arrange {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    margin: 0;
+    padding: 7px 13px;
+    font: inherit;
+    font-size: .82rem;
+    font-weight: 650;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--studio-muted);
+    cursor: pointer;
+  }
+  .studio-desk-views button[aria-pressed="true"] {
+    background: var(--studio-tint);
+    color: var(--studio-accent-text, var(--studio-accent));
+    border-color: var(--studio-line);
+  }
+  .studio-desk-toolbar .studio-arrange { border-color: var(--studio-line); }
+  [data-studio-view]:not([data-studio-view="overview"]) .studio-arrange { display: none; }
+
+  #nx-dashboard[data-studio-view] {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    & > * { min-width: 0; margin-block: 0; }
+    & > .portal-welcome { order: 0; }
+    & > .studio-desk-toolbar { order: 1; }
+    & > .nx-metrics { order: 2; }
+    & > .nx-dashboard-grid { order: 3; }
+    & > .portal-reseller-summary { order: 4; }
+    & > .ws-shortcuts { order: 5; }
+    & > .nx-health-strip { order: 2; }
+    & > .nx-dashboard-footer { order: 6; }
+  }
+  #nx-dashboard[data-studio-view] > .portal-welcome {
+    flex-flow: row wrap;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 122px;
+    padding: clamp(17px, 2.2vw, 32px);
+    background: var(--studio-panel);
+    border: 1px solid var(--studio-line);
+    border-inline-start: 4px solid var(--studio-accent);
+    border-radius: 15px;
+    gap: 14px;
+    color: var(--studio-text);
+    &::before {
+      inset: 0;
+      background: url("../img/studio-network.webp") center / cover no-repeat;
+      filter: grayscale(1);
+      opacity: .12;
+      mask-image: linear-gradient(90deg, transparent, #000);
+    }
+    .ws-eyebrow { color: var(--studio-accent-text, var(--studio-accent)); margin-bottom: 3px; }
+    h1 { font-size: clamp(23px, 2.15vw, 34px) !important; color: var(--studio-text); }
+    p { color: var(--studio-muted); margin-block-end: 0; }
+    .nx-page-actions { margin: 0; }
+    .nx-page-actions .nx-button {
+      color: var(--studio-text) !important;
+      background: var(--studio-field) !important;
+      border-color: var(--studio-line) !important;
+    }
+    .nx-page-actions .nx-button.primary {
+      color: var(--studio-ink) !important;
+      background: var(--studio-accent) !important;
+      border-color: transparent !important;
+      box-shadow: none;
+    }
+  }
+  #nx-dashboard[data-studio-view] > .nx-dashboard-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    & > * { grid-column: auto; grid-row: auto; }
+  }
+  #nx-dashboard[data-studio-view="overview"] {
+    & > .nx-health-strip, .nx-connections, .nx-status-column > :not(.nx-panel-center) { display: none; }
+    .nx-status-column { display: block; }
+    .nx-chart-wrap { height: clamp(195px, 25vh, 310px); }
+  }
+  #nx-dashboard[data-studio-view="network"] {
+    & > :is(.nx-metrics,.nx-health-strip,.ws-shortcuts), .nx-traffic, .nx-status-column { display: none; }
+    .nx-connections { align-self: start; }
+  }
+  #nx-dashboard[data-studio-view="operations"] {
+    & > :is(.nx-metrics,.portal-reseller-summary), .nx-traffic, .nx-connections { display: none; }
+    .nx-status-column { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit,minmax(min(235px,100%),1fr)); align-items: start; }
+    .nx-attention { grid-column: auto; }
+  }
+
+  #dealer-dashboard[data-studio-view] {
+    .section-head { margin-block-end: 12px; }
+    .dealer-panels { align-items: start; }
+    .studio-desk-toolbar { margin-block: 12px; }
+  }
+  #dealer-dashboard[data-studio-view="overview"] .dealer-recent,
+  #dealer-dashboard[data-studio-view="network"] :is(.dealer-panels,.dealer-metrics),
+  #dealer-dashboard[data-studio-view="operations"] :is(.dealer-recent,.dealer-traffic,.dealer-metrics) { display: none; }
+  #dealer-dashboard[data-studio-view="operations"] .dealer-panels { grid-template-columns: 1fr; }
+  #dealer-dashboard .dealer-stat,
+  #nx-dashboard .nx-metric {
+    border-block-start: 2px solid var(--studio-tint);
+    min-width: 0;
+  }
+  #nx-dashboard .nx-metric:not(.studio-muuri-item) { min-height: 116px; }
+  #nx-dashboard .nx-metric-icon, #dealer-dashboard .dealer-stat > i {
+    border-radius: 50%;
+    color: var(--studio-accent-text, var(--studio-accent)) !important;
+  }
+  :is(.nx-card-head, .nx-card-head h2, .nx-card-head p, .nx-health-strip, .nx-traffic-controls) {
+    border-color: var(--studio-line);
+  }
+  .ws-shortcuts :is(button, a), .nx-card-head a {
+    color: var(--studio-accent-text, var(--studio-accent));
+  }
+}
+
+@media (min-width: 1000px) {
+  html[data-portal-skin="studio"][data-theme][data-design] #nx-dashboard[data-studio-view="overview"] > .nx-dashboard-grid {
+    grid-template-columns: minmax(0, 2.55fr) minmax(215px, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  html[data-portal-skin="studio"][data-theme][data-design] {
+    #nx-dashboard[data-studio-view] > .portal-welcome { min-height: 0; }
+    #nx-dashboard[data-studio-view] .nx-metric:not(.studio-muuri-item) { min-height: 130px; }
+    .studio-desk-toolbar .studio-arrange, .studio-desk-views button { padding-inline: 8px; }
+    .studio-desk-toolbar { gap: 4px; }
+  }
+}
+
+@keyframes studio-enter-panel {
+  from { opacity: .78; translate: 0 5px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes studio-icon-tick {
+  35% { transform: rotate(-14deg) scale(1.16); }
+  68% { transform: rotate(6deg); }
+}
+@keyframes studio-refresh-icon { to { transform: rotate(360deg); } }
+/* An equalizer glyph identifies the live view even on a touch display. */
+.studio-desk-views [data-studio-view-choice="overview"] > i {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 16px;
+  height: 16px;
+  background: linear-gradient(currentColor,currentColor) center / 3px 70% no-repeat;
+}
+.studio-desk-views [data-studio-view-choice="overview"] > i::before,
+.studio-desk-views [data-studio-view-choice="overview"] > i::after {
+  content: "";
+  width: 3px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
+}
+@keyframes studio-level { 50% { transform: scaleY(1.75); } }
+@keyframes studio-transfer-icon {
+  30% { transform: translateX(3px); }
+  68% { transform: translateX(-3px); }
+}
+@keyframes studio-signal {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  42% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--studio-accent) 14%, transparent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-portal-skin="studio"][data-theme][data-design] {
+    [data-studio-view-choice="overview"][aria-pressed="true"] > i::before,
+    [data-studio-view-choice="overview"][aria-pressed="true"] > i::after {
+      animation: studio-level 1.35s ease-in-out infinite;
+    }
+    [data-studio-view-choice="overview"][aria-pressed="true"] > i::after { animation-delay: -.6s; }
+    .studio-desk-views button[aria-pressed="true"] > i,
+    :is(.sb2-link, .ws-shortcuts a, .ws-shortcuts button, .nx-button, .nx-metric, .dealer-stat):is(:hover,:focus-visible) i:first-child {
+      animation: studio-icon-tick .45s ease-out;
+    }
+    :is(#nx-refresh, #dealer-overview-refresh):is(:hover,:focus-visible) i { animation: studio-refresh-icon .58s ease-in-out; }
+    :is(.nx-metric,.dealer-stat):hover :is(.fa-arrow-right-arrow-left,.fa-right-left) { animation: studio-transfer-icon .55s ease-in-out; }
+    .nx-health-strip[data-state="healthy"] .nx-status-dot, .nx-status-pill.online::before { animation: studio-signal 2.9s ease-out infinite; }
+    #nx-dashboard[data-studio-view="network"] .nx-connections,
+    #nx-dashboard[data-studio-view="operations"] .nx-status-column,
+    #nx-dashboard[data-studio-view="overview"] .nx-traffic,
+    #dealer-dashboard[data-studio-view="network"] .dealer-recent,
+    #dealer-dashboard[data-studio-view="overview"] .dealer-traffic,
+    #dealer-dashboard[data-studio-view="operations"] .dealer-operations {
+      animation: studio-enter-panel .18s ease-out;
+    }
+  }
+}

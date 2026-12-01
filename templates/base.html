@@ -1,9 +1,30 @@
 <!doctype html>
 {% macro shell_asset(filename) -%}{{ url_for('static', filename=filename, rev=PANEL_ASSET_REVISION|default(none)) }}{%- endmacro %}
+{% set requested_design = request.args.get('design', request.cookies.get('wg-design')) %}
+{% set panel_design = requested_design if requested_design in ('legacy', 'studio') else 'modern' %}
+{% set panel_is_english = request.cookies.get('wgportal-language') == 'en' %}
+{% macro panel_design_picker() -%}
+  <div class="design-switch" role="group" aria-labelledby="panel-design-label">
+    <span id="panel-design-label" hidden data-portal-fa="قالب پنل" data-portal-en="Panel design">{{ 'Panel design' if panel_is_english else 'قالب پنل' }}</span>
+    {% for choice, label_fa, label_en in (('modern', 'جدید', 'Modern'), ('legacy', 'کلاسیک', 'Legacy'), ('studio', 'مدرن', 'Studio')) %}
+      <button type="button" data-design-choice="{{ choice }}" aria-pressed="{{ 'true' if panel_design == choice else 'false' }}" data-portal-fa="{{ label_fa }}" data-portal-en="{{ label_en }}">{{ label_en if panel_is_english else label_fa }}</button>
+    {% endfor %}
+  </div>
+  <button type="button" class="studio-palette-trigger" data-studio-palette-open aria-haspopup="dialog" aria-controls="studio-palette">
+    <i class="fas fa-palette" aria-hidden="true"></i>
+    <span data-portal-fa="رنگ‌های پنل" data-portal-en="Panel colors">{{ 'Panel colors' if panel_is_english else 'رنگ‌های پنل' }}</span>
+  </button>
+  <a class="studio-guide-link" href="/guide"{% if panel_design != 'studio' %} hidden{% endif %}>
+    <i class="fas fa-book-open" aria-hidden="true"></i>
+    <span data-portal-fa="راهنما" data-portal-en="Guide">{{ 'Guide' if panel_is_english else 'راهنما' }}</span>
+  </a>
+{%- endmacro %}
 <html
   lang="{{ 'en' if request.cookies.get('wgportal-language') == 'en' else 'fa' }}"
   dir="{{ 'ltr' if request.cookies.get('wgportal-language') == 'en' else 'rtl' }}"
-  data-render-design="{{ 'legacy' if request.args.get('design', request.cookies.get('wg-design')) == 'legacy' else 'modern' }}"
+  data-render-design="{{ 'legacy' if panel_design == 'legacy' else 'modern' }}"
+  data-design="{{ 'legacy' if panel_design == 'legacy' else 'modern' }}"
+  {% if panel_design == 'studio' %}data-portal-skin="studio"{% endif %}
 >
   <head><script src="{{ shell_asset('js/portal-translations-fa.js') }}"></script><script src="{{ shell_asset('js/portal-locale.js') }}"></script>
     <meta charset="utf-8" />
@@ -56,17 +77,15 @@
 
         var root = document.documentElement;
         try {
-          root.dataset.design =
-            (new URLSearchParams(location.search).get("design") ||
+          var design = new URLSearchParams(location.search).get("design") ||
               document.cookie.match(
-                /(?:^|; )wg-design=(modern|legacy)(?:;|$)/,
+                /(?:^|;\s*)wg-design=(modern|legacy|studio)(?:;|$)/,
               )?.[1] ||
-              localStorage.getItem("wg-design")) === "legacy"
-              ? "legacy"
-              : "modern";
-        } catch (_) {
-          root.dataset.design = "modern";
-        }
+              localStorage.getItem("wg-design");
+          root.dataset.design = design === "legacy" ? "legacy" : "modern";
+          if (design === "studio") root.dataset.portalSkin = "studio";
+          else delete root.dataset.portalSkin;
+        } catch (_) {}
         root.dataset.themeMode = mode;
         root.dataset.theme = effective;
         root.style.colorScheme = effective;
@@ -163,7 +182,7 @@
     />
     <script
       defer
-      src="{{ shell_asset('js/modern.js') }}"
+      src="{{ url_for('static', filename='js/modern.js', rev=PANEL_ASSET_REVISION|default(none), skin='studio-1') }}"
     ></script>
     <link
       rel="stylesheet"
@@ -222,7 +241,14 @@
       defer
       src="{{ shell_asset('js/switch-polish.js') }}"
     ></script>
-  <link rel="stylesheet" href="{{ shell_asset('css/portal-theme.css') }}"></head>
+    <link rel="stylesheet" href="{{ shell_asset('css/portal-theme.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/portal-studio.css', rev=PANEL_ASSET_REVISION|default(none), studio=2) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/studio-layout.css', rev=PANEL_ASSET_REVISION|default(none), studio=2) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/studio-palette.css', rev=PANEL_ASSET_REVISION|default(none), studio=2) }}">
+    <script defer src="{{ url_for('static', filename='js/portal-studio.js', rev=PANEL_ASSET_REVISION|default(none), studio=2) }}"></script>
+    <script defer src="{{ url_for('static', filename='js/studio-palette.js', rev=PANEL_ASSET_REVISION|default(none), studio=2) }}"></script>
+    <script defer src="{{ url_for('static', filename='js/studio-navigation.js', rev=PANEL_ASSET_REVISION|default(none), studio=2) }}"></script>
+  </head>
 
   <body
     data-page="{{ request.endpoint }}"
@@ -230,6 +256,28 @@
     data-portal-shell-role="{{ portal_shell_role|default('') }}"
   >
     <a class="portal-skip-link" href="#main-content" data-portal-ui>Skip to content</a>
+    <dialog id="studio-palette" aria-labelledby="studio-palette-title">
+      <div class="studio-palette-heading">
+        <h2 id="studio-palette-title" data-portal-fa="رنگ‌های پنل" data-portal-en="Panel colors">{{ 'Panel colors' if panel_is_english else 'رنگ‌های پنل' }}</h2>
+        <form method="dialog"><button type="submit" class="studio-palette-close"><i class="fas fa-xmark" aria-hidden="true"></i><span data-portal-fa="بستن" data-portal-en="Close">{{ 'Close' if panel_is_english else 'بستن' }}</span></button></form>
+      </div>
+      <fieldset class="studio-presets">
+        <legend data-portal-fa="ترکیب‌های آماده" data-portal-en="Color presets">{{ 'Color presets' if panel_is_english else 'ترکیب‌های آماده' }}</legend>
+        {% for key, fa, en in (('iris','زنبقی','Iris'), ('ocean','دریایی','Ocean'), ('rose','گُلی','Rose')) %}
+        <button type="button" data-studio-preset="{{ key }}" aria-pressed="false"><i aria-hidden="true"></i><span data-portal-fa="{{ fa }}" data-portal-en="{{ en }}">{{ en if panel_is_english else fa }}</span></button>
+        {% endfor %}
+      </fieldset>
+      {% for key, fa, en in (('accent','رنگ تأکیدی','Accent color'), ('canvas','رنگ زمینه','Background color')) %}
+      <div class="studio-palette-field">
+        <label id="studio-{{ key }}-label" for="studio-{{ key }}-color" data-portal-fa="{{ fa }}" data-portal-en="{{ en }}">{{ en if panel_is_english else fa }}</label>
+        <input type="color" id="studio-{{ key }}-color" value="{{ '#b9b0ff' if key == 'accent' else '#101426' }}">
+        <input type="text" id="studio-{{ key }}-hex" dir="ltr" spellcheck="false" autocomplete="off" maxlength="7" pattern="#?[a-fA-F0-9]{6}" aria-labelledby="studio-{{ key }}-label studio-hex-label" aria-describedby="studio-hex-hint" placeholder="#000000">
+      </div>
+      {% endfor %}
+      <span id="studio-hex-label" hidden>HEX</span>
+      <p id="studio-hex-hint" data-portal-fa="از انتخاب‌گر رنگ یا کد شش‌رقمی HEX استفاده کنید." data-portal-en="Choose a color or enter a six-digit hex code.">{{ 'Choose a color or enter a six-digit hex code.' if panel_is_english else 'از انتخاب‌گر رنگ یا کد شش‌رقمی HEX استفاده کنید.' }}</p>
+      <button type="button" data-studio-reset data-portal-fa="بازگرداندن رنگ‌های پیش‌فرض" data-portal-en="Restore default colors">{{ 'Restore default colors' if panel_is_english else 'بازگرداندن رنگ‌های پیش‌فرض' }}</button>
+    </dialog>
     <header
       class="wg-mobile-topbar"
       id="wg-mobile-topbar"
@@ -590,10 +638,7 @@
             </div>
           </div>
 
-          <div class="design-switch" role="group" aria-label="Panel design">
-            <button type="button" data-design-choice="modern" data-portal-ui>Modern</button>
-            <button type="button" data-design-choice="legacy" data-portal-ui>Legacy</button>
-          </div>
+          {{ panel_design_picker() }}
           <div class="sb2-footer-actions">
             <a
               href="{{ PANEL_REPO_URL|default('https://github.com/Azumi67/WG_Panel') }}"

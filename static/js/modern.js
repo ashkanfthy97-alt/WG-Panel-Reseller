@@ -1,19 +1,52 @@
 (() => {
   'use strict';
   const root=document.documentElement;
-  function choose(mode,reload=true){
-    mode=mode==='legacy'?'legacy':'modern';
-    root.dataset.design=mode;
-    try{localStorage.setItem('wg-design',mode);}catch(_){}
-    document.cookie=`wg-design=${mode}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol==='https:'?'; Secure':''}`;
-    document.querySelectorAll('[data-design-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.designChoice===mode)));
-    if(reload&&document.body.dataset.page==='index'&&root.dataset.renderDesign!==mode){const url=new URL(location.href);url.searchParams.set('design',mode);location.assign(url.href);return;}
-    window.dispatchEvent(new Event('wg-design-change'));
+  const designButtons = document.querySelectorAll('[data-design-choice]');
+  const studioGuide = document.querySelector('.studio-guide-link');
+
+  function choose(mode, persist = true) {
+    if (mode !== 'legacy' && mode !== 'studio') mode = 'modern';
+    const layout = mode === 'legacy' ? 'legacy' : 'modern';
+    if (persist) {
+      document.cookie = `wg-design=${mode}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+      try { localStorage.setItem('wg-design', mode); } catch (_) {}
+    }
+
+    const url = new URL(location.href);
+    if (document.body.dataset.page === 'index' && root.dataset.renderDesign !== layout) {
+      // The dashboard renders different markup for the classic layout.
+      url.searchParams.set('design', mode);
+      location.replace(url.href);
+      return;
+    }
+
+    root.dataset.design = layout;
+    if (mode === 'studio') root.dataset.portalSkin = mode;
+    else delete root.dataset.portalSkin;
+    designButtons.forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.designChoice === mode));
+    });
+    if (studioGuide) studioGuide.hidden = mode !== 'studio';
+    if (url.searchParams.has('design') && url.searchParams.get('design') !== mode) {
+      url.searchParams.set('design', mode);
+      history.replaceState(history.state, '', url.href);
+    }
+    window.dispatchEvent(new CustomEvent('wg-design-change', { detail: { mode } }));
     window.dispatchEvent(new Event('resize'));
   }
-  document.querySelectorAll('[data-design-choice]').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.designChoice)));
-  window.addEventListener('storage',e=>{if(e.key==='wg-design')choose(e.newValue);});
-  choose(root.dataset.design||'modern');
+
+  designButtons.forEach(button => {
+    button.addEventListener('click', () => choose(button.dataset.designChoice));
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === 'wg-design') choose(event.newValue, false);
+  });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    const mode = document.cookie.match(/(?:^|;\s*)wg-design=(modern|legacy|studio)(?:;|$)/)?.[1];
+    if (mode) choose(mode, false);
+  });
+  choose(root.dataset.portalSkin || root.dataset.design);
   const dialog=document.getElementById('nx-command'), input=document.getElementById('nx-command-input'), results=document.getElementById('nx-command-results');
   if(dialog&&input&&results){
     const entries=[...document.querySelectorAll('.nx-nav a')].map(a=>({name:a.textContent.trim(),href:a.getAttribute('href')})).filter((a,i,all)=>all.findIndex(x=>x.href===a.href)===i);
