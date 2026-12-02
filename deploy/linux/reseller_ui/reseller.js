@@ -424,7 +424,7 @@
       $("#delete-target").textContent = identity;
       $("#delete-copy").textContent = kind === "peer"
         ? text("این Peer و اتصال آن حذف می‌شوند. پیش از ادامه از انتخاب سرویس درست مطمئن شوید.", "This peer and its connection will be deleted. Check the selected service before continuing.")
-        : text("پنل نماینده حذف و بات آن متوقف می‌شود. دسترسی زیرمجموعه‌ها به علت توقف والد متوقف می‌شود؛ اطلاعات Peerها، کانفیگ‌ها و حساب‌های زیرمجموعه خودکار حذف نمی‌شوند.", "The reseller panel will be deleted and its bot stopped. Descendant access pauses because their parent is paused; peer data, configurations and child accounts are not automatically deleted.");
+        : text("پنل نماینده حذف و بات آن متوقف می‌شود. زیرنماینده‌ها با اعتبار حساب خودشان به کار ادامه می‌دهند. اطلاعات Peerها و کانفیگ‌ها حفظ می‌شوند.", "The reseller panel will be deleted and its bot stopped. Descendants keep access according to their own account validity. Peer data and configurations are preserved.");
       $("#delete-result").textContent = ""; delete $("#delete-confirm").dataset.uncertain; $("#delete-confirm").disabled = false;
       $("#delete-dialog").showModal(); $("#delete-cancel").focus();
     });

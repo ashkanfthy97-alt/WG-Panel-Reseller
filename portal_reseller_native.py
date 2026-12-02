@@ -165,6 +165,8 @@ def install_reseller(app, csrf, *, native_admin_lookup=None):
     app.extensions['portal_reseller_database'] = database
     from deploy.linux.reseller_store import ResellerStore
     store = ResellerStore(database)
+    store.prepare_peer_expiry_holds()
+    app.extensions['portal_reseller_expiry_store'] = store
     def admin_lookup(username):
         if native_admin_lookup is not None:
             return native_admin_lookup(username)

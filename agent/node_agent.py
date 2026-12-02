@@ -1255,6 +1255,8 @@ def _conf_has_peer(path: str, pub: str) -> bool:
             in_peer = False
             for raw in handle:
                 line = raw.strip()
+                if line == f'# WGPORTAL_RESELLER_EXPIRY_HOLD_BEGIN {pub}':
+                    return True
                 if line.startswith('[') and line.endswith(']'):
                     in_peer = (line[1:-1].lower() == 'peer')
                     continue
@@ -4813,6 +4815,81 @@ def _peer_conf(pub):
                 return {'iface': iface, 'allowed': allowed, 'endpoint': endpoint, 'keep': keep}
     return None
 
+
+_RESELLER_HOLD_PREFIX = '# WGPORTAL_RESELLER_EXPIRY_HOLD: '
+
+
+def _reseller_peer_hold(pub, *, held, inspect_only=False):
+    """Comment/uncomment one exact peer block so expiry survives wg-quick restarts."""
+    import fcntl
+
+    pub = str(pub or '').strip()
+    if not pub or '\n' in pub or '\r' in pub:
+        raise ValueError('invalid_public_key')
+    conf_dir = _wg_conf_dir()
+    marker = f'# WGPORTAL_RESELLER_EXPIRY_HOLD_BEGIN {pub}'
+    end_marker = f'# WGPORTAL_RESELLER_EXPIRY_HOLD_END {pub}'
+    for filename in os.listdir(conf_dir):
+        if not filename.endswith('.conf'):
+            continue
+        path = os.path.join(conf_dir, filename)
+        lock_path = path + '.lock'
+        with open(lock_path, 'a', encoding='utf-8') as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            try:
+                with open(path, 'r', encoding='utf-8', errors='ignore') as source:
+                    lines = source.read().splitlines()
+                begin = next((i for i, line in enumerate(lines) if line.strip() == marker), None)
+                if held and begin is not None:
+                    return {'found': True, 'changed': False, 'interface': filename[:-5]}
+                if not held and begin is not None:
+                    end = next((i for i in range(begin + 1, len(lines)) if lines[i].strip() == end_marker), None)
+                    if end is None:
+                        raise RuntimeError('reseller_peer_hold_marker_incomplete')
+                    restored = [line[len(_RESELLER_HOLD_PREFIX):] if line.startswith(_RESELLER_HOLD_PREFIX) else line
+                                for line in lines[begin + 1:end]]
+                    if inspect_only:
+                        info = {'iface': filename[:-5], 'allowed': None, 'endpoint': None, 'keep': None}
+                        for line in restored:
+                            key, separator, value = line.partition('=')
+                            if not separator:
+                                continue
+                            key = key.strip().lower()
+                            value = value.strip()
+                            if key == 'publickey': info['public_key'] = value
+                            elif key == 'allowedips': info['allowed'] = value
+                            elif key == 'endpoint': info['endpoint'] = value
+                            elif key == 'persistentkeepalive':
+                                try: info['keep'] = int(value)
+                                except (TypeError, ValueError): pass
+                        if info.get('public_key') != pub:
+                            raise RuntimeError('reseller_peer_hold_key_mismatch')
+                        return {'found': True, 'changed': False, 'interface': filename[:-5], 'info': info}
+                    _write_conf_atomic(path, '\n'.join(lines[:begin] + restored + lines[end + 1:]) + '\n')
+                    return {'found': True, 'changed': True, 'interface': filename[:-5]}
+                if not held:
+                    continue
+
+                starts = [i for i, line in enumerate(lines) if line.strip().lower() == '[peer]']
+                for position, block_start in enumerate(starts):
+                    block_end = starts[position + 1] if position + 1 < len(starts) else len(lines)
+                    for index in range(block_start + 1, block_end):
+                        if lines[index].lstrip().startswith('['):
+                            block_end = index
+                            break
+                    block = lines[block_start:block_end]
+                    found = any(
+                        separator and key.strip().lower() == 'publickey' and value.strip() == pub
+                        for key, separator, value in (line.partition('=') for line in block)
+                    )
+                    if found:
+                        held_block = [marker] + [_RESELLER_HOLD_PREFIX + line for line in block] + [end_marker]
+                        _write_conf_atomic(path, '\n'.join(lines[:block_start] + held_block + lines[block_end:]) + '\n')
+                        return {'found': True, 'changed': True, 'interface': filename[:-5]}
+            finally:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+    return {'found': False, 'changed': False, 'interface': None}
+
 def _peerlive_transfer_bytes(pub: str) -> dict:
 
     try:
@@ -4902,22 +4979,16 @@ def reset_peer_data(pub):
 @require_api_key
 def enable_peer(pub):
 
-    info = _peer_conf(
-        pub
-    )
-
+    payload = request.get_json(silent=True) or {}
+    hold_state = _reseller_peer_hold(pub, held=False, inspect_only=True)
+    if hold_state['found'] and payload.get('reseller_expiry_resume') is not True:
+        return jsonify(ok=False, error='peer_reseller_expiry_hold'), 409
+    info = hold_state.get('info') if hold_state['found'] else _peer_conf(pub)
     if not info:
         return jsonify(
             ok=False,
             error='peer_not_found',
         ), 404
-
-    payload = (
-        request.get_json(
-            silent=True
-        )
-        or {}
-    )
 
     host = (
         payload.get(
@@ -5119,6 +5190,9 @@ def enable_peer(pub):
             host,
         )
 
+    if hold_state['found']:
+        _reseller_peer_hold(pub, held=False)
+
     return jsonify(
         ok=True,
         enabled=True,
@@ -5151,6 +5225,12 @@ def disable_peer(pub):
     info = _peer_conf(pub)
 
     if not info:
+        if payload.get('reseller_expiry_hold') is True:
+            held_info = _reseller_peer_hold(pub, held=False, inspect_only=True)
+            if held_info['found']:
+                return jsonify(ok=True, enabled=False, config_held=True,
+                               interface=held_info['interface'], public_key=pub,
+                               host_cidr=payload.get('host_cidr'))
         return jsonify(
             ok=False,
             error='peer_not_found',
@@ -5205,9 +5285,21 @@ def disable_peer(pub):
             host,
         )
 
+    config_held = False
+    if payload.get('reseller_expiry_hold') is True:
+        try:
+            hold_result = _reseller_peer_hold(pub, held=True)
+            if not hold_result['found']:
+                return jsonify(ok=False, error='peer_config_not_found_for_hold'), 404
+            config_held = True
+        except Exception as exc:
+            app.logger.exception('Could not persist reseller expiry hold for %s', pub)
+            return jsonify(ok=False, error='peer_hold_persist_failed', detail=str(exc)), 500
+
     return jsonify(
         ok=True,
         enabled=False,
+        config_held=config_held,
         interface=interface_name,
         public_key=pub,
         host_cidr=host,
@@ -5285,6 +5377,15 @@ def delete_peer(pub):
 
                 out, i = [], 0
                 while i < len(lines):
+                    if lines[i].strip() == f'# WGPORTAL_RESELLER_EXPIRY_HOLD_BEGIN {pub}':
+                        found_in_config = True
+                        end_marker = f'# WGPORTAL_RESELLER_EXPIRY_HOLD_END {pub}'
+                        i += 1
+                        while i < len(lines) and lines[i].strip() != end_marker:
+                            i += 1
+                        if i < len(lines):
+                            i += 1
+                        continue
                     if lines[i].strip().lower() == '[peer]':
                         block = [lines[i]]
                         i += 1

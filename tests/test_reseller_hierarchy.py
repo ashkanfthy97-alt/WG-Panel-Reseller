@@ -44,21 +44,22 @@ class HierarchyStoreChecks(unittest.TestCase):
         self.assertEqual(len(self.store.children(root['id'])), 2)
         self.assertEqual(self.store.summary(), dict(total_resellers=4, subresellers=3, total_creation_fee_toman=9000000, pending_approvals=2))
 
-    def test_ancestor_pause_expiry_renewal_preserve_child(self):
+    def test_ancestor_pause_expiry_and_deletion_do_not_pause_child(self):
         child = self.child()
         self.store.approve(child['id'], days=30)
         self.store.update(self.parent['id'], enabled=False)
-        self.assertFalse(self.store.get(child['id'])['active'])
-        with self.assertRaises(StoreError):
-            self.store.reserve(child['id'], 'blocked-operation-0001')
+        self.assertTrue(self.store.get(child['id'])['active'])
+        self.assertEqual(self.store.reserve(child['id'], 'child-operation-0001')['state'], 'new')
         self.store.update(self.parent['id'], enabled=True)
         self.assertTrue(self.store.get(child['id'])['active'])
         with self.store.db(write=True) as db:
             db.execute('UPDATE resellers SET expires_at=1 WHERE id=?', (self.parent['id'],))
-        self.assertFalse(self.store.get(child['id'])['active'])
+        self.assertTrue(self.store.get(child['id'])['active'])
         self.store.update(self.parent['id'], days=30)
         self.assertTrue(self.store.get(child['id'])['active'])
         self.assertEqual(len(self.store.children(self.parent['id'])), 1)
+        self.store.archive(self.parent['id'], 'admin')
+        self.assertTrue(self.store.get(child['id'])['active'])
 
     def test_parent_limits_are_transactionally_enforced(self):
         for interfaces, limit in (([2], 2), ([1], 11)):

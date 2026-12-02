@@ -69,7 +69,7 @@ class ActivationChecks(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as executor:
             self.assertEqual(sum(executor.map(reserve, children)), 1)
 
-    def test_owner_summary_includes_pending_child_and_ancestor_revocation(self):
+    def test_owner_summary_and_child_access_after_ancestor_revocation(self):
         child = self.child()
         self.assertEqual(self.store.summary()['pending_approvals'], 1)
         self.assertEqual(self.store.summary()['total_creation_fee_toman'], 3000000)
@@ -77,7 +77,7 @@ class ActivationChecks(unittest.TestCase):
         self.store.attach_child_interface(self.parent['id'], child['id'], 22)
         self.store.approve(child['id'])
         self.store.approve(self.parent['id'], approved=False)
-        self.assertFalse(self.store.get(child['id'])['active'])
+        self.assertTrue(self.store.get(child['id'])['active'])
         self.assertEqual(self.store.get(child['id'])['interfaces'], [22])
 
 

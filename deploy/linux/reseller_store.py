@@ -189,18 +189,6 @@ class ResellerStore:
             descendants.add(child_id)
             pending.extend(children.get(child_id, ()))
         result['descendant_count'] = len(descendants)
-        seen, parent_id = {row['id']}, row['parent_id']
-        now = int(time.time())
-        while parent_id is not None:
-            ancestor = rows.get(parent_id)
-            if parent_id in seen or ancestor is None:
-                result['active'] = False  # Corrupt/dangling ancestry fails closed.
-                break
-            seen.add(parent_id)
-            if (ancestor['deleted_at'] or not ancestor['enabled'] or ancestor['expires_at'] <= now
-                    or ancestor['approval_status'] != 'approved'):
-                result['active'] = False
-            parent_id = ancestor['parent_id']
         return result
 
     @staticmethod
@@ -234,21 +222,7 @@ class ResellerStore:
                 return None
             now = int(time.time())
             expires = int(row['expires_at'])
-            effective_expires = expires
             active = bool(row['enabled'] and row['approval_status'] == 'approved' and expires > now)
-            seen, parent_id = {reseller_id}, row['parent_id']
-            while parent_id is not None:
-                parent = rows.get(parent_id)
-                if parent_id in seen or parent is None:
-                    effective_expires = 0
-                    active = False
-                    break
-                seen.add(parent_id)
-                effective_expires = min(effective_expires, int(parent['expires_at']))
-                if (parent['deleted_at'] or not parent['enabled'] or parent['approval_status'] != 'approved'
-                        or parent['expires_at'] <= now):
-                    active = False
-                parent_id = parent['parent_id']
             used = db.execute('SELECT count(*) FROM reseller_peers WHERE reseller_id=?',
                               (reseller_id,)).fetchone()[0]
             reserved = db.execute("""SELECT count(*) FROM reseller_operations
@@ -258,8 +232,8 @@ class ResellerStore:
             return {
                 'server_time': now,
                 'expires_at': expires,
-                'effective_expires_at': effective_expires,
-                'remaining_seconds': max(0, effective_expires - now),
+                'effective_expires_at': expires,
+                'remaining_seconds': max(0, expires - now),
                 'own_remaining_seconds': max(0, expires - now),
                 'max_peers': maximum,
                 'used_peers': used,
@@ -597,6 +571,56 @@ class ResellerStore:
         with self.db() as db:
             return {row['peer_id']: row['public_key'] for row in db.execute(
                 'SELECT peer_id,public_key FROM reseller_peers WHERE reseller_id=?', (reseller_id,))}
+
+    def prepare_peer_expiry_holds(self):
+        # Additive table so earlier panel versions can continue reading accounts.
+        with self.db() as db:
+            db.execute('''CREATE TABLE IF NOT EXISTS reseller_peer_expiry_holds (
+                peer_id INTEGER PRIMARY KEY REFERENCES reseller_peers(peer_id) ON DELETE CASCADE,
+                public_key TEXT NOT NULL
+            )''')
+
+    def peer_expiry_candidates(self):
+        with self.db() as db:
+            return [dict(row) for row in db.execute('''
+                SELECT p.peer_id, p.public_key, h.peer_id IS NOT NULL AS held,
+                       r.deleted_at IS NULL AND r.expires_at <= :now AND r.approved_at IS NOT NULL AS expired,
+                       r.deleted_at IS NULL AND r.expires_at > :now AND r.enabled
+                           AND r.approval_status = 'approved' AS can_resume
+                FROM reseller_peers AS p
+                JOIN resellers AS r ON r.id = p.reseller_id
+                LEFT JOIN reseller_peer_expiry_holds AS h
+                    ON h.peer_id = p.peer_id AND h.public_key = p.public_key
+                WHERE h.peer_id IS NOT NULL OR
+                    (r.deleted_at IS NULL AND r.expires_at <= :now AND r.approved_at IS NOT NULL)
+            ''', {'now': int(time.time())})]
+
+    def peer_expiry_blocks(self, *, peer_id=None, public_key, resuming=False):
+        with self.db() as db:
+            row = db.execute('''
+                SELECT r.expires_at, r.approved_at, r.deleted_at, r.enabled, r.approval_status,
+                       h.peer_id IS NOT NULL AS held
+                FROM reseller_peers AS p
+                JOIN resellers AS r ON r.id = p.reseller_id
+                LEFT JOIN reseller_peer_expiry_holds AS h
+                    ON h.peer_id = p.peer_id AND h.public_key = p.public_key
+                WHERE p.public_key = :public_key AND (:peer_id IS NULL OR p.peer_id = :peer_id)
+            ''', {'public_key': public_key, 'peer_id': peer_id}).fetchone()
+        if not row:
+            return False
+        due = row['deleted_at'] is None and row['approved_at'] is not None and row['expires_at'] <= int(time.time())
+        can_resume = row['deleted_at'] is None and row['enabled'] and row['approval_status'] == 'approved'
+        return due or bool(row['held'] and not (resuming and can_resume))
+
+    def set_peer_expiry_hold(self, peer_id, public_key, held):
+        with self.db(write=True) as db:
+            if held:
+                db.execute('''INSERT OR IGNORE INTO reseller_peer_expiry_holds (peer_id, public_key)
+                    SELECT peer_id, public_key FROM reseller_peers WHERE peer_id=? AND public_key=?''',
+                    (peer_id, public_key))
+            else:
+                db.execute('DELETE FROM reseller_peer_expiry_holds WHERE peer_id=? AND public_key=?',
+                           (peer_id, public_key))
 
     def peer_owners(self):
         """Minimal owner audit index, including archived reseller ownership.

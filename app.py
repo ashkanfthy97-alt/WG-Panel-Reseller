@@ -10720,7 +10720,14 @@ def _wireguard_runtime_endpoint(value: str) -> str:
         port,
     )
 
-def _wg_enable(peer):
+def _check_reseller_peer_expiry(public_key, *, peer_id=None, resuming=False):
+    store = current_app.extensions.get('portal_reseller_expiry_store')
+    if store and store.peer_expiry_blocks(peer_id=peer_id, public_key=public_key, resuming=resuming):
+        raise RuntimeError('This peer is suspended until its reseller account is renewed.')
+
+
+def _wg_enable(peer, *, reseller_resume=False):
+    _check_reseller_peer_expiry(peer.public_key, peer_id=getattr(peer, 'id', None), resuming=reseller_resume)
 
     dev = iface_devname(peer.iface)
     host_cidr = _host_peer(peer)
@@ -12727,7 +12734,8 @@ def _write_conf_atomic(conf_path: str, text_body: str):
                 pass
 
 
-def _peer_to_conf(peer: Peer):
+def _peer_to_conf(peer: Peer, *, reseller_resume=False):
+    _check_reseller_peer_expiry(peer.public_key, peer_id=getattr(peer, 'id', None), resuming=reseller_resume)
     conf_path = getattr(peer.iface, 'path', None)
     if not conf_path:
         raise RuntimeError('The interface has no configuration file path.')
@@ -14850,13 +14858,91 @@ except Exception:
     _EXPIRY_INTERVAL_SEC = 15
 
 
+def _reseller_peer_entitled(peer):
+    if peer.status in ('offline', 'blocked'):
+        return False
+    link = SubscriptionPeer.query.filter_by(peer_id=peer.id).first()
+    if link:
+        return subscription_access(link.subscription).get('allowed', False)
+    expires = _effective_expiry_ts(peer)
+    limit = peer.limit_bytes()
+    return (not expires or expires > now_ts()) and (
+        limit is None or int(peer.used_bytes_total or 0) < limit)
+
+
+def _reconcile_reseller_peer_expiry(store):
+    for row in store.peer_expiry_candidates():
+        peer = db.session.get(Peer, row['peer_id'])
+        if not peer or peer.public_key != row['public_key'] or not peer.iface:
+            continue
+        try:
+            node = peer.iface.node
+            if peer.iface.node_id is not None and node is None:
+                raise RuntimeError('Peer node is unavailable.')
+            if row['expired']:
+                # Peers already administratively offline/blocked are not live
+                # traffic to suspend; preserve their existing state.
+                if not row['held'] and peer.status in ('offline', 'blocked'):
+                    continue
+                if not store.peer_expiry_blocks(peer_id=peer.id, public_key=peer.public_key):
+                    continue
+                if not row['held']:
+                    if node is not None:
+                        _accumulate_peer_usage(peer, _node_peer_live_total_bytes(node, peer))
+                        db.session.commit()
+                    else:
+                        rx, tx = _wg_rx_tx(peer)
+                        _accumulate_peer_usage(peer, max(0, int(rx or 0)) + max(0, int(tx or 0)))
+                        db.session.commit()
+                    store.set_peer_expiry_hold(peer.id, peer.public_key, True)
+                if node is not None:
+                    result = node_post(node, f'/api/peer/{peer.public_key}/disable',
+                                       {'host_cidr': _host_peer(peer), 'reseller_expiry_hold': True})
+                    if not result or result.get('ok') is False or result.get('config_held') is not True:
+                        raise RuntimeError('Node did not confirm a persistent reseller expiry hold; update the node agent.')
+                else:
+                    if _peer_in_conf(peer.iface.path, peer.public_key):
+                        _remove_peer(peer)
+                    dev = iface_devname(peer.iface)
+                    if _iface_up(dev) and (not row['held'] or peer.public_key in _wg_peer_keys(dev)):
+                        _wg_disable(peer)
+            elif row['can_resume']:
+                _check_reseller_peer_expiry(peer.public_key, peer_id=peer.id, resuming=True)
+                if _reseller_peer_entitled(peer):
+                    if node is not None:
+                        result = node_post(node, f'/api/peer/{peer.public_key}/enable',
+                                           {'host_cidr': _host_peer(peer)}, reseller_resume=True)
+                        if not result or result.get('ok') is False:
+                            raise RuntimeError('Node did not resume the peer.')
+                    else:
+                        dev = iface_devname(peer.iface)
+                        _peer_to_conf(peer, reseller_resume=True)
+                        if _iface_up(dev):
+                            _wg_enable(peer, reseller_resume=True)
+                store.set_peer_expiry_hold(peer.id, peer.public_key, False)
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception('Could not reconcile reseller expiry for peer %s', row['peer_id'])
+
+
 def _run_expiry_once(source: str = 'manual') -> bool:
     """Run peer expiry/limit enforcement once, safely and non-overlapping."""
     if not _EXPIRY_LOCK.acquire(blocking=False):
         return False
 
     try:
-        _expire()
+        store = current_app.extensions.get('portal_reseller_expiry_store')
+        if store is None:
+            _expire()
+            return True
+        lock_path = store.path.with_name(store.path.name + '.peer-expiry.lock')
+        with lock_path.open('a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return False
+            _expire()
+            _reconcile_reseller_peer_expiry(store)
         return True
 
     except Exception as exc:
@@ -14953,6 +15039,10 @@ def _on_boot():
             if (peer.iface and
                 (getattr(peer.iface, 'node_id', None) is not None or
                  ':' in (peer.iface.name or ''))):
+                continue
+
+            store = current_app.extensions.get('portal_reseller_expiry_store')
+            if store and store.peer_expiry_blocks(peer_id=peer.id, public_key=peer.public_key):
                 continue
 
             if peer.status in ('offline', 'blocked'):
@@ -15318,7 +15408,9 @@ def bootstrap():
 def node_get(n: Node, path: str, timeout=6):
     return _node_client.get(n.base_url, path, _read_api_key(n), timeout=timeout)
 
-def node_post(n: Node, path: str, payload=None, timeout=8):
+def node_post(n: Node, path: str, payload=None, timeout=8, *, reseller_resume=False):
+    if path.startswith('/api/peer/') and path.endswith('/enable'):
+        _check_reseller_peer_expiry(path[len('/api/peer/'):-len('/enable')], resuming=reseller_resume)
     return _node_client.post(n.base_url, path, _read_api_key(n), payload, timeout=timeout)
 
 def node_delete(n: Node, path: str, payload=None, timeout=8):
@@ -32004,6 +32096,8 @@ from interface_peer_defaults import install_interface_defaults
 install_interface_defaults(app, globals())
 from portal_reseller_native import install_reseller, reseller_username_taken
 install_reseller(app, csrf)
+with app.app_context():
+    _run_expiry_once('reseller-store-ready')
 from portal_provisioning import install_provisioning
 install_provisioning(app, csrf, globals())
 

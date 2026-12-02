@@ -49,22 +49,22 @@ class CreditStoreChecks(unittest.TestCase):
         with self.assertRaises(StoreError):
             self.store.reserve(account_id, 'capacity-overflow-0001')
 
-    def test_ancestor_expiry_and_renewal_change_effective_remaining_time(self):
+    def test_child_credit_uses_its_own_expiry(self):
         child = self.store.create('child', 'long-test-password', [1], 3,
                                   parent_id=self.parent['id'])
         self.store.approve(child['id'], days=20)
         first = self.store.credit(child['id'])
-        self.assertEqual(first['remaining_seconds'], 10 * 86400)
+        self.assertEqual(first['remaining_seconds'], 20 * 86400)
         self.assertEqual(first['own_remaining_seconds'], 20 * 86400)
         self.assertEqual(first['server_time'], 1800000000)
         self.store.update(self.parent['id'], days=5)
-        self.assertEqual(self.store.credit(child['id'])['remaining_seconds'], 15 * 86400)
+        self.assertEqual(self.store.credit(child['id'])['remaining_seconds'], 20 * 86400)
         with self.store.db(write=True) as db:
             db.execute('UPDATE resellers SET expires_at=? WHERE id=?',
                        (1799999999, self.parent['id']))
         expired = self.store.credit(child['id'])
-        self.assertEqual(expired['remaining_seconds'], 0)
-        self.assertFalse(expired['active'])
+        self.assertEqual(expired['remaining_seconds'], 20 * 86400)
+        self.assertTrue(expired['active'])
         self.assertEqual(expired['own_remaining_seconds'], 20 * 86400)
 
     def test_pending_and_disabled_accounts_report_credit_without_granting_access(self):
