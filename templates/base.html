@@ -432,6 +432,15 @@
             <i class="fa-solid fa-code" aria-hidden="true"></i
             ><span class="sb2-text" data-portal-ui>API Docs</span>
           </a>
+          <a
+            href="/ai-mcp"
+            class="sb2-link{{ ' active' if ep == 'mcp_page' else '' }}"
+            data-tip="AI / MCP"
+            aria-current="{{ 'page' if ep == 'mcp_page' else '' }}"
+           data-portal-ui>
+            <i class="fa-solid fa-robot" aria-hidden="true"></i
+            ><span class="sb2-text" data-portal-ui>AI / MCP</span>
+          </a>
         </nav>
 
         <nav class="nx-nav modern-only" aria-label="Primary">
@@ -509,6 +518,13 @@
             data-tip="API Docs"
              data-portal-ui><i class="fas fa-code"></i
             ><span class="sb2-text" data-portal-ui>API Docs</span></a
+          >
+          <a
+            class="sb2-link{{ ' active' if ep == 'mcp_page' else '' }}"
+            href="/ai-mcp"
+            data-tip="AI / MCP"
+             data-portal-ui><i class="fas fa-robot"></i
+            ><span class="sb2-text" data-portal-ui>AI / MCP</span></a
           >
         </nav>
         <div class="sb2-bottom">
@@ -677,7 +693,7 @@
             >{{
             {'index':'Overview','settings_page':'Settings','subscriptions_page':'Subscriptions','logs_page':'Activity','users':'Peers','nodes':'Nodes','operations.page':'Panel
             Center','api_docs_page':'API Docs','api_docs':'API
-            Docs','backup_page':'Backup','reseller.page':'Resellers'}.get(request.endpoint, 'Control panel')
+            Docs','backup_page':'Backup','reseller.page':'Resellers','mcp_page':'AI / MCP'}.get(request.endpoint, 'Control panel')
             }}</b
           >
         </div>

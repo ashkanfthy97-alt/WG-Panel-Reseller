@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}AI / MCP — WG Portal{% endblock %}
+
+{% block head_extras %}
+<style>
+  .mcp-shell{direction:rtl;text-align:right;max-width:980px;margin:0 auto;padding:8px 4px 32px;font-family:Vazirmatn,Tahoma,sans-serif}
+  .mcp-shell h1{font-size:22px;margin:6px 0 4px}
+  .mcp-shell h2{font-size:17px;margin:26px 0 8px}
+  .mcp-sub{color:#8a94a6;margin:0 0 14px}
+  .mcp-card{background:var(--nx-card,#fff);border:1px solid var(--nx-border,#e5e8ef);border-radius:14px;padding:16px 18px;margin:14px 0}
+  .mcp-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+  .mcp-val{font-family:ui-monospace,Consolas,monospace;direction:ltr;text-align:left;background:#f3f5f9;border:1px solid #e2e6ef;border-radius:8px;padding:8px 10px;word-break:break-all;flex:1;min-width:240px}
+  .mcp-btn{cursor:pointer;border:0;border-radius:8px;padding:8px 14px;background:#3b82f6;color:#fff;font-family:inherit}
+  .mcp-btn.alt{background:#eef2f8;color:#223}
+  .mcp-pill{display:inline-block;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700}
+  .mcp-ok{background:#e6f7ec;color:#157347}.mcp-bad{background:#fdecec;color:#b02a37}.mcp-warn{background:#fff4d6;color:#8a6d00}
+  .mcp-shell ol,.mcp-shell ul{line-height:2;padding-right:22px}
+  .mcp-warnbox{background:#fff7e0;border:1px solid #f0d48a;border-radius:12px;padding:12px 16px;margin:14px 0}
+  .mcp-lock{background:#fdecec;border:1px solid #f3b8b8;border-radius:12px;padding:12px 16px;margin:14px 0}
+  code{direction:ltr;display:inline-block}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mcp-shell">
+  <h1><i class="fas fa-robot"></i> اتصال هوش مصنوعی (MCP)</h1>
+  <p class="mcp-sub">از اینجا ChatGPT، Manus یا هر هوش مصنوعی دیگری را به پنل وصل می‌کنی. همه‌چیز خودکار است: با هر «آپدیت» پنل، سرویس MCP هم نصب و اجرا می‌شود و لازم نیست فایل تنظیمات را دستی جابه‌جا کنی.</p>
+
+  <div class="mcp-card">
+    <div class="mcp-row">
+      <strong>وضعیت سرویس MCP:</strong>
+      {% if mcp_active %}<span class="mcp-pill mcp-ok">فعال است</span>
+      {% elif mcp_installed %}<span class="mcp-pill mcp-bad">نصب شده ولی فعال نیست — یک بار از منوی wg.py گزینه Update را بزن</span>
+      {% else %}<span class="mcp-pill mcp-warn">هنوز نصب نشده — یک بار از منوی wg.py گزینه Update را بزن تا خودکار نصب شود</span>{% endif %}
+    </div>
+    <div class="mcp-row">
+      <strong>آدرس اتصال MCP:</strong>
+      <span class="mcp-val" id="mcp-url">{{ mcp_url }}</span>
+      <button type="button" class="mcp-btn" data-copy="mcp-url">کپی آدرس</button>
+    </div>
+    {% if not mcp_public %}
+    <div class="mcp-warnbox">الان MCP فقط روی خود سرور قابل دسترسی است (حالت داخلی). برای اینکه ChatGPT و Manus از بیرون وصل شوند، در «تنظیمات پنل» دامنه و TLS (گواهی SSL) را فعال کن، بعد یک بار آپدیت بزن؛ آدرس اتصال خودکار به حالت امن اینترنتی تغییر می‌کند.</div>
+    {% else %}
+    <p>این آدرس امن (HTTPS) است و ChatGPT و Manus مستقیم به آن وصل می‌شوند. پورت <code>8443</code> هنگام آپدیت خودکار باز می‌شود؛ اگر فایروال سرور جداگانه داری، همین پورت را هم باز کن.</p>
+    {% endif %}
+  </div>
+
+  <h2>۱) توکن‌ها — هر هوش مصنوعی توکن خودش</h2>
+  <div class="mcp-card">
+    <p>توکن مخصوص <strong>Manus</strong>:</p>
+    <div class="mcp-row">
+      <span class="mcp-val" id="tok-manus">{{ mcp_token_manus or '— هنوز ساخته نشده؛ یک بار آپدیت بزن —' }}</span>
+      {% if mcp_token_manus %}<button type="button" class="mcp-btn" data-copy="tok-manus">کپی توکن Manus</button>{% endif %}
+    </div>
+    <p>توکن مخصوص <strong>ChatGPT</strong>:</p>
+    <div class="mcp-row">
+      <span class="mcp-val" id="tok-chatgpt">{{ mcp_token_chatgpt or '— هنوز ساخته نشده؛ یک بار آپدیت بزن —' }}</span>
+      {% if mcp_token_chatgpt %}<button type="button" class="mcp-btn" data-copy="tok-chatgpt">کپی توکن ChatGPT</button>{% endif %}
+    </div>
+    <p>این توکن‌ها فقط برای توست؛ مثل رمز عبور نگهش دار و به کسی نده. با آپدیت‌ها عوض نمی‌شوند. اگر جایی لو رفت، فایل <code>mcp_server/.env</code> روی سرور را با توکن جدید جایگزین کن و آپدیت بزن.</p>
+  </div>
+
+  <h2>۲) وصل‌کردن Manus</h2>
+  <div class="mcp-card">
+    <ol>
+      <li>در Manus یک اتصال (Connector / MCP) جدید بساز.</li>
+      <li>آدرس سرور را همان «آدرس اتصال MCP» بالا بگذار.</li>
+      <li>روش احراز هویت را روی توکن (Bearer Token) بگذار و توکن Manus بالا را وارد کن.</li>
+      <li>ذخیره کن؛ Manus باید لیست ابزارها را ببیند (مثل ساخت نمایندگی، توقف/فعال‌سازی نمایندگی، تمدید و…).</li>
+    </ol>
+  </div>
+
+  <h2>۳) وصل‌کردن ChatGPT</h2>
+  <div class="mcp-card">
+    <ol>
+      <li>در ChatGPT به بخش تنظیمات اتصال‌ها (Connectors / Apps) برو و یک سرور MCP جدید اضافه کن.</li>
+      <li>آدرس سرور را همان «آدرس اتصال MCP» بالا بگذار.</li>
+      <li>احراز هویت را روی توکن (Bearer) بگذار و توکن ChatGPT بالا را وارد کن.</li>
+      <li>بعد در یک گفت‌وگوی تازه می‌توانی از آن بخواهی مثلاً: «یک نمایندگی با نام کاربری X و رمز Y بساز و ۱۵ روز فعالش کن».</li>
+    </ol>
+    <p>نکته: ChatGPT معمولاً برای اتصال خارجی نیاز به آدرس HTTPS عمومی دارد؛ اگر آدرس بالا حالت داخلی بود، اول دامنه و TLS پنل را فعال کن و آپدیت بزن.</p>
+  </div>
+
+  <h2>۴) هوش مصنوعی چه کارهایی می‌تواند بکند؟</h2>
+  <div class="mcp-card">
+    <ul>
+      <li>ساخت نمایندگی با همان نام کاربری و رمزی که تو یا مشتری می‌دهی، و فعال‌سازی تست ۱۵روزه</li>
+      <li>تأیید نمایندگی، توقف و فعال‌سازی دوباره، تمدید، تغییر سقف peer و لغو تأیید</li>
+      <li>فعال/غیرفعال‌کردن peerهای نمایندگی</li>
+      <li>مشاهده مشتری‌ها، فروش، تیکت‌ها و آمار سرورها</li>
+    </ul>
+    <div class="mcp-lock"><strong>تأیید پرداخت قفل است:</strong> هوش مصنوعی هیچ‌وقت نمی‌تواند پرداخت را تأیید کند — حتی اگر از آن خواسته شود. این کار همیشه فقط با دست خودت در پنل انجام می‌شود.</div>
+  </div>
+
+  <h2>۵) اگر وصل نشد</h2>
+  <div class="mcp-card">
+    <ul>
+      <li>اول مطمئن شو وضعیت سرویس بالای همین صفحه «فعال» است.</li>
+      <li>اگر آدرس حالت داخلی است، دامنه + TLS را در تنظیمات پنل فعال کن و یک بار آپدیت بزن.</li>
+      <li>اگر فایروال داری، پورت <code>8443</code> را باز کن.</li>
+      <li>لاگ سرویس روی سرور: <code>journalctl -u wg-portal-mcp -n 50</code></li>
+    </ul>
+  </div>
+</div>
+
+<script>
+document.querySelectorAll('[data-copy]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var el = document.getElementById(btn.getAttribute('data-copy'));
+    if (!el) return;
+    var text = el.textContent.trim();
+    function done() { var old = btn.textContent; btn.textContent = 'کپی شد ✓'; setTimeout(function () { btn.textContent = old; }, 1500); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, done);
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta); done();
+    }
+  });
+});
+</script>
+{% endblock %}

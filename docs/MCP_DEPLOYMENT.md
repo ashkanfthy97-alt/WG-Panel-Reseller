@@ -5,6 +5,28 @@
 > Production cut-over requires explicit owner approval (see
 > `MCP_IMPLEMENTATION_PLAN.md`, Phase 4).
 
+## Automatic install (recommended — v2.1.22+)
+
+Running **Update** in `wg.py` installs and refreshes the MCP server by
+itself — no manual `.env` copying or service commands:
+
+1. `mcp_server/.env` is generated with independent ChatGPT/Manus tokens
+   (existing tokens are preserved across updates), the panel `API_KEY`,
+   loopback panel URL, and the real database paths
+   (`instance/telegram-commerce/commerce.sqlite3`,
+   `instance/resellers.sqlite3` or the legacy runtime DB).
+2. A dedicated venv is created at `mcp_venv/` and
+   `mcp_server/requirements.txt` is installed.
+3. The `wg-portal-mcp.service` systemd unit is written, enabled and
+   restarted. A failure here never rolls back the panel update.
+4. If the panel has TLS + domain configured, MCP serves HTTPS directly
+   on port **8443** with the panel certificate
+   (`https://<domain>:8443/mcp`); otherwise it stays loopback-only on
+   `127.0.0.1:8765` until TLS is enabled and Update runs again.
+
+Tokens and step-by-step connection guides for ChatGPT and Manus live in
+the panel tab **AI / MCP** (`/ai-mcp`, admin-only).
+
 ## Topology
 
 ```

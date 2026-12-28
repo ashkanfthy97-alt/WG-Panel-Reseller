@@ -327,6 +327,31 @@ def main() -> None:
 
     host = config.host
     port = config.port
+    cert_file = (os.environ.get("WG_MCP_TLS_CERT") or "").strip()
+    key_file = (os.environ.get("WG_MCP_TLS_KEY") or "").strip()
+    if cert_file and key_file:
+        # Auto-installed mode (wg.py Update): serve HTTPS directly with the
+        # panel's own certificate so ChatGPT/Manus can connect without a
+        # separate reverse proxy or DNS change.
+        import asyncio
+
+        import uvicorn
+
+        app = server.streamable_http_app(
+            streamable_http_path=config.mcp_path,
+            host=host,
+        )
+        scheme = "https"
+        print(f"WG Portal MCP listening on {scheme}://{host}:{port}{config.mcp_path}", file=sys.stderr)
+        uvicorn.run(
+            app,
+            host=host,
+            port=port,
+            ssl_certfile=cert_file,
+            ssl_keyfile=key_file,
+            log_level="info",
+        )
+        return
     print(f"WG Portal MCP listening on http://{host}:{port}{config.mcp_path}", file=sys.stderr)
     server.run(transport="streamable-http", host=host, port=port, streamable_http_path=config.mcp_path)
 

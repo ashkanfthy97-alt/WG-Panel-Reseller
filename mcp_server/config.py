@@ -91,11 +91,11 @@ class McpConfig:
             panel_timeout_sec=float(os.environ.get("WG_MCP_PANEL_TIMEOUT_SEC") or 10),
             commerce_db_path=(
                 os.environ.get("WG_MCP_COMMERCE_DB")
-                or str(instance_dir / "private" / "commerce.sqlite3")
+                or str(instance_dir / "telegram-commerce" / "commerce.sqlite3")
             ).strip(),
             reseller_db_path=(
                 os.environ.get("WG_MCP_RESELLER_DB")
-                or str(instance_dir / "reseller.sqlite3")
+                or str(instance_dir / "resellers.sqlite3")
             ).strip(),
             audit_db_path=(
                 os.environ.get("WG_MCP_AUDIT_DB") or str(instance_dir / "mcp_audit.sqlite3")

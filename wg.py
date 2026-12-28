@@ -540,6 +540,7 @@ def render_status(root: Path) -> str:
     rows.append(f"{TAG_INFO} Services:")
     rows.append(f"  - wg-panel.service:     {service_state('wg-panel.service')}")
     rows.append(f"  - wg-panel-bot.service: {service_state('wg-panel-bot.service')}")
+    rows.append(f"  - wg-portal-mcp.service: {service_state('wg-portal-mcp.service')}")
 
     return box("Project Status", rows, border_color=BR_CYN)
 
@@ -3095,10 +3096,12 @@ def services_status(root: Path):
 
         s1 = _sys_status("wg-panel.service")
         s2 = _sys_status("wg-panel-bot.service")
+        s3 = _sys_status("wg-portal-mcp.service")
 
         items = [
             c("1) wg-panel.service", BR_YEL) + "  " + c(f"[{s1}]", BR_GRN if s1=="active" else BR_RED),
             c("2) wg-panel-bot.service", BR_YEL) + "  " + c(f"[{s2}]", BR_GRN if s2=="active" else BR_RED),
+            c("3) wg-portal-mcp.service", BR_YEL) + "  " + c(f"[{s3}]", BR_GRN if s3=="active" else BR_RED),
             "",
             c("0) Back", DIM),
         ]
@@ -3109,6 +3112,8 @@ def services_status(root: Path):
             _svc_detail("wg-panel.service")
         elif ch == "2":
             _svc_detail("wg-panel-bot.service")
+        elif ch == "3":
+            _svc_detail("wg-portal-mcp.service")
         elif ch == "0":
             return
         else:
@@ -3368,6 +3373,7 @@ def _related_panel_services() -> List[str]:
         for name in (
             "wg-panel.service",
             "wg-panel-bot.service",
+            "wg-portal-mcp.service",
         )
         if _service_exists(name)
     ]
@@ -3423,11 +3429,207 @@ def _restart_related_panel_services() -> bool:
     return all_ok
 
 
+# ---------------------------------------------------------------------------
+# MCP auto-install (runs with every Update; owner never touches .env files)
+# ---------------------------------------------------------------------------
+
+_MCP_SERVICE = "wg-portal-mcp.service"
+_MCP_TLS_PORT = 8443
+_MCP_LOCAL_PORT = 8765
+
+
+def _mcp_env_path(root: Path) -> Path:
+    return root / "mcp_server" / ".env"
+
+
+def _mcp_venv_python(root: Path) -> Path:
+    return root / "mcp_venv" / "bin" / "python"
+
+
+def _mcp_panel_base_url(root: Path) -> str:
+    """Loopback URL the MCP server uses to call the panel API."""
+    ps = load_json(root / "instance" / "panel_settings.json", {})
+    if _tls(root):
+        domain = str(ps.get("domain") or "").strip()
+        https_port = int(ps.get("https_port") or 443)
+        if domain:
+            _ensure_local_panel_hostname(domain)
+            return f"https://{domain}" + (f":{https_port}" if https_port != 443 else "")
+        return f"https://127.0.0.1:{https_port}"
+    http_port = ps.get("http_port")
+    if http_port:
+        return f"http://127.0.0.1:{int(http_port)}"
+    bind = _runtime_bind(root)
+    port = bind.rsplit(":", 1)[-1].strip() if ":" in bind else ""
+    return f"http://127.0.0.1:{port}" if port.isdigit() else "http://127.0.0.1:8000"
+
+
+def _mcp_reseller_db_path(root: Path, panel_env: Dict[str, str]) -> Path:
+    configured = (panel_env.get("WG_PANEL_RESELLER_DB") or "").strip()
+    if configured:
+        return Path(configured)
+    legacy = root / "deploy" / "linux" / "runtime" / "resellers.sqlite3"
+    if legacy.is_file():
+        return legacy
+    return root / "instance" / "resellers.sqlite3"
+
+
+def _mcp_env_values(root: Path) -> Dict[str, str]:
+    """Build the MCP env dict. Existing per-client tokens are preserved."""
+    panel_env = parse_env(readtext(root / ".env"))
+    existing: Dict[str, str] = {}
+    env_path = _mcp_env_path(root)
+    if env_path.is_file():
+        existing = parse_env(readtext(env_path))
+
+    def token_for(key: str) -> str:
+        value = (existing.get(key) or "").strip()
+        if len(value) >= 32:
+            return value
+        return secrets.token_urlsafe(48)
+
+    ps = load_json(root / "instance" / "panel_settings.json", {})
+    tls_ok = _tls(root)
+    cert = str(ps.get("tls_cert_path") or "").strip()
+    key = str(ps.get("tls_key_path") or "").strip()
+    domain = str(ps.get("domain") or "").strip()
+
+    values: Dict[str, str] = {
+        "WG_MCP_TOKEN_CHATGPT": token_for("WG_MCP_TOKEN_CHATGPT"),
+        "WG_MCP_TOKEN_MANUS": token_for("WG_MCP_TOKEN_MANUS"),
+        "WG_MCP_HOST": "0.0.0.0" if (tls_ok and domain) else "127.0.0.1",
+        "WG_MCP_PORT": str(_MCP_TLS_PORT if tls_ok else _MCP_LOCAL_PORT),
+        "WG_MCP_PATH": "/mcp",
+        "WG_MCP_PANEL_BASE_URL": _mcp_panel_base_url(root),
+        "WG_MCP_PANEL_API_KEY": (panel_env.get("API_KEY") or "").strip(),
+        "WG_MCP_COMMERCE_DB": str(root / "instance" / "telegram-commerce" / "commerce.sqlite3"),
+        "WG_MCP_RESELLER_DB": str(_mcp_reseller_db_path(root, panel_env)),
+        "WG_MCP_AUDIT_DB": str(root / "instance" / "mcp_audit.sqlite3"),
+        "WG_MCP_ENABLE_WRITE_TOOLS": "1",
+        "WG_MCP_RESELLER_TRIAL_DAYS": "15",
+        "WG_MCP_RESELLER_DEFAULT_MAX_PEERS": "100",
+    }
+    if tls_ok and cert and key:
+        values["WG_MCP_TLS_CERT"] = cert
+        values["WG_MCP_TLS_KEY"] = key
+    return values
+
+
+def _mcp_service_unit(root: Path) -> str:
+    svc_user = _detect_svcuser()
+    python_bin = _mcp_venv_python(root)
+    domain = str(load_json(root / "instance" / "panel_settings.json", {}).get("domain") or "").strip()
+    no_proxy = "127.0.0.1,localhost" + (f",{domain}" if domain else "")
+    return f"""[Unit]
+Description=WG Portal MCP Server (AI clients: ChatGPT / Manus)
+After=wg-panel.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory={root}
+EnvironmentFile={_mcp_env_path(root)}
+Environment=NO_PROXY={no_proxy}
+Environment=no_proxy={no_proxy}
+ExecStart={python_bin} -m mcp_server.server
+Restart=always
+RestartSec=3
+User={svc_user}
+Group={svc_user}
+UMask=0077
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def _ensure_mcp_installed(root: Path) -> bool:
+    """Install/refresh the MCP server automatically. Never fails the update."""
+    try:
+        server_py = root / "mcp_server" / "server.py"
+        req_file = root / "mcp_server" / "requirements.txt"
+        if not server_py.is_file() or not req_file.is_file():
+            warn("MCP server files not found. MCP auto-install skipped.")
+            return False
+
+        values = _mcp_env_values(root)
+        if not values.get("WG_MCP_PANEL_API_KEY"):
+            warn("Panel API_KEY not found in .env. MCP auto-install skipped.")
+            return False
+
+        env_path = _mcp_env_path(root)
+        lines = ["# WG Portal MCP - auto-generated by wg.py Update. Do not edit by hand."]
+        for key in sorted(values):
+            lines.append(f"{key}={values[key]}")
+        _write(env_path, "\n".join(lines) + "\n")
+        try:
+            os.chmod(env_path, 0o600)
+        except Exception:
+            pass
+        ok("MCP settings written (tokens preserved).")
+
+        python_bin = _mcp_venv_python(root)
+        if not python_bin.is_file():
+            rc = _live(
+                [sys.executable, "-m", "venv", str(root / "mcp_venv")],
+                "Create MCP virtual environment",
+                timeout=300,
+            )
+            if rc != 0 or not python_bin.is_file():
+                warn("Could not create the MCP virtual environment. MCP skipped.")
+                return False
+
+        rc = _live(
+            [str(python_bin), "-m", "pip", "install", "-r", str(req_file)],
+            "Install MCP requirements",
+            timeout=1200,
+        )
+        if rc != 0:
+            warn("MCP requirements install failed. MCP skipped (panel update unaffected).")
+            return False
+
+        if not _cmd("systemctl"):
+            warn("systemctl not found. MCP service not installed (panel update unaffected).")
+            return False
+
+        unit_path = Path("/etc/systemd/system") / _MCP_SERVICE
+        _write(unit_path, _mcp_service_unit(root))
+        _live(["systemctl", "daemon-reload"], "Reload systemd units", timeout=120)
+        _live(["systemctl", "enable", _MCP_SERVICE], f"Enable {_MCP_SERVICE}", timeout=120)
+
+        if values.get("WG_MCP_TLS_CERT"):
+            try:
+                if _cmd("ufw"):
+                    subprocess.run(
+                        ["ufw", "allow", f"{_MCP_TLS_PORT}/tcp"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        timeout=60, check=False,
+                    )
+            except Exception:
+                pass
+
+        rc = _live(["systemctl", "restart", _MCP_SERVICE], f"Restart {_MCP_SERVICE}", timeout=120)
+        if rc == 0:
+            time.sleep(2)
+        state = _svc_active(_MCP_SERVICE)
+        if state == "active":
+            ok("MCP service is active. Open the AI / MCP tab in the panel for connection guides.")
+            return True
+        warn(f"MCP service state is '{state or 'unknown'}'. Check: journalctl -u {_MCP_SERVICE} -n 50")
+        return False
+    except Exception as exc:
+        warn(f"MCP auto-install skipped: {exc}")
+        return False
+
+
 def _update_preserve_patterns() -> List[str]:
     return [
         ".git/",
         ".env",
         "venv/",
+        "mcp_venv/",
+        "mcp_server/.env",
         "instance/",
         "deploy/linux/runtime/",  # Existing reseller data from the previous layout.
         "deploy/linux/.env",
@@ -3596,6 +3798,10 @@ def _finish_project_change(
         )
         _restore_code_snapshot(root, snapshot)
         return False
+
+    # MCP is installed/refreshed automatically; a failure here must never
+    # roll back a good panel update.
+    _ensure_mcp_installed(root)
 
     ok(f"{action_name} completed successfully.")
     ok(f"Rollback snapshot: {_paths(str(snapshot))}")
@@ -3903,6 +4109,7 @@ def update_project(root: Path):
                 "• Refresh Python requirements.",
                 "• Validate app.py, telegram_bot.py and wg.py.",
                 "• Restart the panel and Telegram services when installed.",
+                "• Install/refresh the MCP service automatically (AI clients).",
                 "• Restore the previous code automatically on failure.",
             ],
             border_color=BR_GRN,
@@ -4279,6 +4486,7 @@ def uninstall_menu():
             if confirm("Remove wg-panel.service and wg-panel-bot.service?", default_yes=True):
                 _disable_remove_service("wg-panel.service")
                 _disable_remove_service("wg-panel-bot.service")
+                _disable_remove_service("wg-portal-mcp.service")
                 ok("Services removed.")
             pause()
             continue
@@ -4304,6 +4512,7 @@ def uninstall_menu():
             if confirm("Remove wg-panel.service and wg-panel-bot.service?", default_yes=True):
                 _disable_remove_service("wg-panel.service")
                 _disable_remove_service("wg-panel-bot.service")
+                _disable_remove_service("wg-portal-mcp.service")
 
             if confirm("Also clean WireGuard (bring down interfaces + disable units)?", False):
                 delete_confs = confirm("Also delete /etc/wireguard/*.conf files?", False)
@@ -4452,4 +4661,3 @@ if __name__ == "__main__":
     _wgpanel_command(root)
     preclone()
     main_menu()
-

@@ -18028,6 +18028,58 @@ def ui_nodes():
 def api_docs_page():
     return render_template('api_docs.html')
 
+@app.get('/ai-mcp')
+@login_required
+def mcp_page():
+    # Owner/admin-only: this page shows per-client MCP tokens.
+    if not (getattr(current_user, "is_authenticated", False)
+            and (getattr(current_user, "is_admin", False) or getattr(current_user, "is_superuser", False))):
+        abort(403)
+    def _mcp_env() -> dict:
+        values = {}
+        try:
+            with open(os.path.join(BASE_DIR, 'mcp_server', '.env'), encoding='utf-8') as fh:
+                for line in fh:
+                    line = line.strip()
+                    if line and not line.startswith('#') and '=' in line:
+                        k, v = line.split('=', 1)
+                        values[k.strip()] = v.strip()
+        except Exception:
+            pass
+        return values
+    mcp_env = _mcp_env()
+    settings = _read_json(os.path.join(app.instance_path, 'panel_settings.json'))
+    domain = str(settings.get('domain') or '').strip()
+    tls_ok = bool(settings.get('tls_enabled')
+                  and str(settings.get('tls_cert_path') or '').strip()
+                  and str(settings.get('tls_key_path') or '').strip())
+    mcp_path = mcp_env.get('WG_MCP_PATH') or '/mcp'
+    if tls_ok and domain:
+        mcp_url = f"https://{domain}:8443{mcp_path}"
+        mcp_public = True
+    elif mcp_env.get('WG_MCP_TLS_CERT') and mcp_env.get('WG_MCP_TLS_KEY') and domain:
+        mcp_url = f"https://{domain}:{mcp_env.get('WG_MCP_PORT') or '8443'}{mcp_path}"
+        mcp_public = True
+    else:
+        mcp_url = f"http://127.0.0.1:{mcp_env.get('WG_MCP_PORT') or '8765'}{mcp_path}"
+        mcp_public = False
+    try:
+        import subprocess as _sp
+        _r = _sp.run(['systemctl', 'is-active', 'wg-portal-mcp.service'],
+                     capture_output=True, text=True, timeout=3)
+        mcp_active = (_r.stdout or '').strip() == 'active'
+    except Exception:
+        mcp_active = False
+    return render_template(
+        'mcp.html',
+        mcp_url=mcp_url,
+        mcp_public=mcp_public,
+        mcp_installed=bool(mcp_env),
+        mcp_active=mcp_active,
+        mcp_token_chatgpt=mcp_env.get('WG_MCP_TOKEN_CHATGPT') or '',
+        mcp_token_manus=mcp_env.get('WG_MCP_TOKEN_MANUS') or '',
+    )
+
 @app.route('/api/nodes', methods=['GET', 'POST'])
 @require_api_key_or_login
 def api_nodes():
