@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 from __future__ import annotations
-raise SystemExit("Managed WG Portal installation: use the product installer to update.")
 import argparse, datetime as dt, json, os, shutil, subprocess, sys, tarfile, tempfile, time
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -9,6 +8,9 @@ from urllib.request import Request, urlopen
 EXCLUDES = {
     ".git", "venv", "__pycache__", ".pytest_cache", ".mypy_cache",
     "instance", ".env", "backups", "restore_snapshots",
+    # MCP runtime state (dedicated venv + generated env with tokens).
+    # The repo copy of mcp_server/ code still syncs; only these are kept.
+    "mcp_venv",
 }
 
 def atm_json(path: Path, payload: dict):
@@ -233,7 +235,20 @@ def copy_tree(src: Path, dst: Path):
             continue
         target = dst / item.name
         if item.is_dir():
-            shutil.copytree(item, target, dirs_exist_ok=True)
+            if item.name == "mcp_server":
+                # Sync MCP code but never overwrite the generated .env
+                # (holds per-client tokens) with the repo copy.
+                for sub in item.iterdir():
+                    if sub.name == ".env":
+                        continue
+                    sub_target = target / sub.name
+                    if sub.is_dir():
+                        shutil.copytree(sub, sub_target, dirs_exist_ok=True)
+                    else:
+                        sub_target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(sub, sub_target)
+            else:
+                shutil.copytree(item, target, dirs_exist_ok=True)
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(item, target)
@@ -599,6 +614,32 @@ def install_requirements(root: Path, scope: str):
         req = root / "agent/requirements.txt"
     if pip.exists() and req.exists():
         run([str(pip), "install", "-r", str(req)], timeout=1200)
+
+
+def install_mcp(root: Path, scope: str, log):
+    """Refresh the MCP server after an in-site update (panel scope only).
+
+    Reuses wg.py's auto-installer so tokens, DB paths and the systemd unit
+    stay identical to a terminal Update. Failures are logged, never fatal.
+    """
+    if scope != "panel":
+        return
+    wg_py = root / "wg.py"
+    if not wg_py.is_file():
+        log("MCP refresh skipped: wg.py not found.")
+        return
+    try:
+        sys.path.insert(0, str(root))
+        import wg as _wg
+        ok = _wg._ensure_mcp_installed(root)
+        log("MCP refresh completed." if ok else "MCP refresh skipped/failed (panel update unaffected).")
+    except Exception as exc:
+        log(f"MCP refresh skipped: {exc}")
+    finally:
+        try:
+            sys.path.remove(str(root))
+        except ValueError:
+            pass
 
 
 def _service_names(scope: str) -> list[str]:
@@ -1149,6 +1190,12 @@ def main():
                 log=(
                     "Validation completed."
                 ),
+            )
+
+            install_mcp(
+                root,
+                args.scope,
+                log=lambda message: status.set(log=message),
             )
 
         status.set(

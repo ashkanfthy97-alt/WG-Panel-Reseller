@@ -85,6 +85,13 @@ class McpAutoInstallChecks(unittest.TestCase):
         self.assertIn('mcp_token_chatgpt', page)
         self.assertIn('mcp_token_manus', page)
 
+    def test_in_site_update_also_installs_mcp(self):
+        updater = (ROOT / 'scripts' / 'panel_update.py').read_text(encoding='utf-8')
+        self.assertNotIn('use the product installer to update', updater)
+        self.assertIn('"mcp_venv"', updater)
+        self.assertIn('_ensure_mcp_installed', updater)
+        self.assertIn('install_mcp(', updater)
+
 
 if __name__ == '__main__':
     unittest.main()
