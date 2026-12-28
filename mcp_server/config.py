@@ -52,8 +52,14 @@ class McpConfig:
     # Rate limiting (requests per minute, per identity)
     rate_limit_per_minute: int = 60
 
-    # HIGH-risk write tools stay disabled until approvals are deployed.
-    enable_write_tools: bool = False
+    # Owner decision (v2.1.21): operational write tools are ON by default.
+    # Payment approval stays blocked in permissions.authorize() regardless.
+    enable_write_tools: bool = True
+
+    # Default trial length for AI-created resellers (days).
+    reseller_trial_days: int = 15
+    # Default peer capacity for AI-created resellers.
+    reseller_default_max_peers: int = 100
 
     @classmethod
     def from_env(cls) -> "McpConfig":
@@ -98,7 +104,9 @@ class McpConfig:
             client_tokens=tokens,
             client_permissions=permissions,
             rate_limit_per_minute=_int_env("WG_MCP_RATE_PER_MINUTE", 60),
-            enable_write_tools=(os.environ.get("WG_MCP_ENABLE_WRITE_TOOLS") or "").strip() == "1",
+            enable_write_tools=(os.environ.get("WG_MCP_ENABLE_WRITE_TOOLS") or "1").strip() == "1",
+            reseller_trial_days=_int_env("WG_MCP_RESELLER_TRIAL_DAYS", 15),
+            reseller_default_max_peers=_int_env("WG_MCP_RESELLER_DEFAULT_MAX_PEERS", 100),
         )
 
     def require_ready(self) -> None:

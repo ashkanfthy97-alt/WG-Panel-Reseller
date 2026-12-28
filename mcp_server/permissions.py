@@ -36,14 +36,28 @@ ALL_PERMISSIONS = frozenset(
     }
 )
 
-# Default scope for an authenticated identity with no explicit WG_MCP_PERMS_*:
-# read-only business visibility, nothing mutating.
+# Default scope for an authenticated identity with no explicit WG_MCP_PERMS_*.
+# Owner decision (v2.1.21): AI clients may operate the site — including full
+# reseller management — EXCEPT payment approval, which is never granted by
+# default and is stripped even if explicitly configured (see authorize()).
 DEFAULT_READ_PERMISSIONS = frozenset(
     {
         CUSTOMERS_READ, SALES_READ, PAYMENTS_READ, WIREGUARD_READ,
         RESELLERS_READ, SERVERS_READ, ANALYTICS_READ,
     }
 )
+
+DEFAULT_PERMISSIONS = frozenset(
+    {
+        CUSTOMERS_READ, CUSTOMERS_WRITE, SALES_READ, PAYMENTS_READ,
+        WIREGUARD_READ, WIREGUARD_CREATE, WIREGUARD_DISABLE, WIREGUARD_ENABLE,
+        RESELLERS_READ, RESELLERS_WRITE, SERVERS_READ, ANALYTICS_READ,
+    }
+)
+
+# Hard owner rule: AI identities never approve/reject payments, regardless
+# of env configuration. PAYMENTS_REVIEW only prepares a human review.
+NEVER_GRANT = frozenset({PAYMENTS_APPROVE})
 
 
 class Risk(Enum):
@@ -74,8 +88,8 @@ def register_tool(name: str, permission: str, risk: Risk = Risk.LOW) -> ToolPoli
 
 def permissions_for(identity: str, configured: dict[str, frozenset[str]] | None) -> frozenset[str]:
     if configured and identity in configured:
-        return configured[identity]
-    return DEFAULT_READ_PERMISSIONS
+        return frozenset(configured[identity]) - NEVER_GRANT
+    return DEFAULT_PERMISSIONS - NEVER_GRANT
 
 
 def authorize(identity: str, tool_name: str, configured: dict[str, frozenset[str]] | None) -> ToolPolicy:
@@ -84,6 +98,10 @@ def authorize(identity: str, tool_name: str, configured: dict[str, frozenset[str
     policy = TOOL_POLICIES.get(tool_name)
     if policy is None:
         raise ValidationError(f"Unknown tool policy for '{tool_name}'.")
+    if policy.permission in NEVER_GRANT:
+        raise PermissionDenied(
+            "Payment approval is reserved for a human admin and is disabled for AI clients."
+        )
     granted = permissions_for(identity, configured)
     if policy.permission not in granted:
         raise PermissionDenied(

@@ -28,19 +28,26 @@ def test_auth_rejects_wrong_and_missing_tokens():
         auth.authenticate(None)
 
 
-def test_default_permissions_are_read_only():
+def test_default_permissions_allow_operations_except_payment_approval():
     perms = permissions_for("manus", {})
     assert "customers.read" in perms
+    assert "resellers.write" in perms
+    assert "wireguard.enable" in perms
     assert "payments.approve" not in perms
     assert "wireguard.delete" not in perms
 
 
-def test_authorize_denies_missing_scope():
+def test_payment_approval_is_never_granted_even_if_configured():
+    # Owner rule v2.1.21: payments.approve is stripped from every AI scope,
+    # even when explicitly configured in env.
     register_tool("unit_probe_tool", "payments.approve")
     with pytest.raises(PermissionDenied):
         authorize("manus", "unit_probe_tool", {})
-    granted = authorize("manus", "unit_probe_tool", {"manus": frozenset({"payments.approve"})})
-    assert granted.permission == "payments.approve"
+    with pytest.raises(PermissionDenied):
+        authorize("manus", "unit_probe_tool", {"manus": frozenset({"payments.approve"})})
+    assert "payments.approve" not in permissions_for(
+        "manus", {"manus": frozenset({"payments.approve", "resellers.write"})}
+    )
 
 
 def test_sanitise_redacts_secrets_and_cards():

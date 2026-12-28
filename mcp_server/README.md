@@ -4,10 +4,30 @@ Central Model Context Protocol (MCP) server for WG Portal. One Streamable
 HTTP endpoint serves ChatGPT, Manus, and future AI agents — each with its
 own identity, server-side permissions, rate limits, and audit trail.
 
-This package is **additive**: it does not modify the panel (`app.py`),
-WireGuard configs, or any production data path. Read tools open the
-commerce/reseller SQLite stores read-only and call the existing panel
-HTTP API over loopback.
+This package is **additive**: it does not modify the panel (`app.py`) or
+WireGuard configs. Read tools open the commerce/reseller SQLite stores
+read-only. Write tools (v2.1.21) call the panel's own authenticated
+bridge endpoints over loopback — the exact service bodies used by the
+admin UI — so interface provisioning, approval, renewal and quota all
+follow the panel's real rules. The MCP process never writes the panel
+databases directly.
+
+## What AI clients can do (v2.1.21)
+
+- Read: customers, sales, payments, peers, resellers, servers, analytics.
+- Resellers (full operations): `create_reseller`,
+  `create_trial_reseller` (create + activate, default 15-day trial),
+  `approve_reseller`, `set_reseller_enabled` (pause/resume),
+  `renew_reseller`, `set_reseller_quota`, `revoke_reseller_approval`.
+- Peers: `set_peer_enabled`.
+- **Payment approval is hard-blocked**: no execute tool exists and
+  `payments.approve` is stripped from every AI scope, even if configured.
+  `request_payment_review` only prepares a review for a human.
+
+Example: a visitor sends a username/password (e.g. Instagram DM); the AI
+calls `create_trial_reseller(username, password)` and the reseller is
+live for 15 days at the panel reseller login. Passwords are redacted in
+the audit log and never returned.
 
 ## Quick start (local dev)
 
@@ -46,5 +66,5 @@ See `../docs/MCP_ARCHITECTURE.md`, `MCP_SECURITY_AUDIT.md`,
 ## Safety rules (non-negotiable)
 
 - No shell execution, no raw SQL, no private keys — ever.
-- Payment/peer execution requires a consumed human approval (Phase 2).
+- Payment approval: never for AI clients (hard-coded in permissions).
 - Secrets live only in env files (`0600`), never in Git.
